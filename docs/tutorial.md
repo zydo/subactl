@@ -196,8 +196,9 @@ arbitrary text.
 
 ## 6. Letting a model plan
 
-Give the model the [subactl skill](../skills/subactl/SKILL.md) (`npx skills add zydo/subactl --skill subactl`): a page on
-spawning, sizing, ending, and the termination codes. Then give it a loop
+Put the output of `subactl guide` in the model's prompt: a page on
+spawning, sizing, ending, and the refusals and termination codes, always
+matching the installed CLI (see [integration.md](integration.md#tell-the-model)). Then give it a loop
 rather than asking it to dispatch one worker per turn. In the benchmark, a
 model that planned by hand, one bash call per turn, started 11 to 35
 workers in a run where a simple loop started 80 to 95, and completed less

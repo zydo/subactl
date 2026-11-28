@@ -311,7 +311,6 @@ subactl/                         # module: github.com/zydo/subactl
   internal/contract/             # 读取 openapi.yaml，供一致性测试使用
   internal/lint/                 # 依赖规则检查（以测试形式运行）
   deploy/subactld.service        # systemd unit
-  skills/subactl/SKILL.md        # 教 LLM 使用 subactl 的 skill，与具体 harness 无关
   examples/mini-agent/           # module: github.com/zydo/subactl/examples/mini-agent（独立 go.mod）
     cmd/mini-agent/
     cmd/bench/                   # 对照实验与报告（run / report / extract / hog）
@@ -408,7 +407,7 @@ subactl spawn --wait --kind worker --memory "$(subactl suggest worker)" --wall 3
 
 ## planner 与 subactl 的分工
 
-任何要创建子 agent 的节点都是 planner：lead 是，负责派生更深层 agent 的子 agent 也是。planner 负责语义层面和计划层面的低频决策，由事件触发；这里的事件不只是异常，创建子 agent 本身就是一种正常事件。subactl 负责实时的、数值型的、确定性的执行，不依赖 LLM。LLM planner 在 bash 工具里调用 subactl CLI，用法写在配套 skill 里。skill 只教 subactl 本身：spawn、available、terminate、wait-children、done 的用法，如何确定 envelope，各终止码的含义。这是预训练中没有的知识，控制在几百 token 以内。代码实现的 planner 用公开的 Go client 包。
+任何要创建子 agent 的节点都是 planner：lead 是，负责派生更深层 agent 的子 agent 也是。planner 负责语义层面和计划层面的低频决策，由事件触发；这里的事件不只是异常，创建子 agent 本身就是一种正常事件。subactl 负责实时的、数值型的、确定性的执行，不依赖 LLM。LLM planner 在 bash 工具里调用 subactl CLI，并从 CLI 本身学会用法：`subactl guide` 只教 subactl 本身，即 spawn、available、terminate、wait-children、done 的用法，如何确定 envelope，各拒绝原因和终止码的含义；`subactl COMMAND --help` 给出参数。这是预训练中没有的知识。它编进二进制，因此总是与已安装的版本一致，由 harness 放进模型的 prompt；subactl 是 harness 的依赖，不是由用户安装的 skill（见 [integration.zh-CN.md](integration.zh-CN.md)）。代码实现的 planner 用公开的 Go client 包。
 
 |  | planner（agent 树中的任一节点） | subactl（subactld） |
 | --- | --- | --- |

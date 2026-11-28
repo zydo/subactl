@@ -311,7 +311,6 @@ subactl/                         # module: github.com/zydo/subactl
   internal/contract/             # reads openapi.yaml for the conformance tests
   internal/lint/                 # dependency rules (run as tests)
   deploy/subactld.service        # systemd unit
-  skills/subactl/SKILL.md        # the skill that teaches an LLM to use subactl, independent of any harness
   examples/mini-agent/           # module: github.com/zydo/subactl/examples/mini-agent (its own go.mod)
     cmd/mini-agent/
     cmd/bench/                   # the comparison experiments and reports (run / report / extract / hog)
@@ -408,7 +407,7 @@ Implementation: sizes are always integers in bytes; there is also `at` (when it 
 
 ## Division of work between the planner and subactl
 
-Any node that creates child agents is a planner: the lead is, and so is a child agent that starts deeper agents. The planner makes low-frequency semantic and planning decisions, triggered by events; events here are not only failures, since creating a child agent is itself a normal event. subactl does real-time, numeric, deterministic execution and does not depend on an LLM. An LLM planner calls the subactl CLI from its bash tool, as taught by the accompanying skill. The skill teaches only subactl itself: how to use spawn, available, terminate, wait-children and done, how to choose an envelope, and what each termination code means. This is knowledge pre-training does not provide, kept to a few hundred tokens. A planner written as code uses the public Go client package.
+Any node that creates child agents is a planner: the lead is, and so is a child agent that starts deeper agents. The planner makes low-frequency semantic and planning decisions, triggered by events; events here are not only failures, since creating a child agent is itself a normal event. subactl does real-time, numeric, deterministic execution and does not depend on an LLM. An LLM planner calls the subactl CLI from its bash tool. It learns the CLI from the CLI itself: `subactl guide` teaches only subactl, namely how to use spawn, available, terminate, wait-children and done, how to choose an envelope, and what each refusal and termination code means, and `subactl COMMAND --help` gives the flags. This is knowledge pre-training does not provide. It ships in the binary, so it always matches the installed version, and the harness puts it in the model's prompt; subactl is a dependency of the harness, not a skill a user installs (see [integration.md](integration.md)). A planner written as code uses the public Go client package.
 
 |  | planner (any node in the agent tree) | subactl (subactld) |
 | --- | --- | --- |

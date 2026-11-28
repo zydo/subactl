@@ -43,25 +43,23 @@ traces, and an inbox and progress beacons for the agent tree. `subactld`
 is the daemon, `subactl` the CLI; the only contract is
 [api/openapi.yaml](api/openapi.yaml), with a Go client in [client](client).
 
-## Install the agent skill
+## Use it from an agent harness
 
-The [subactl skill](skills/subactl/SKILL.md) teaches an agent to start,
-size, watch and end child agents through subactl. Add it to your agent
-with the [skills](https://github.com/vercel-labs/skills) CLI:
-
-```sh
-npx skills add zydo/subactl --skill subactl
-```
-
-or with GitHub's CLI:
+subactl is a dependency of the harness, not a skill to install into a
+chat. The harness, or whoever deploys it, installs the daemon and starts
+its agents as leases. The model calls the CLI and learns it from the CLI
+itself: `subactl guide` prints how an agent uses subactl, and
+`subactl COMMAND --help` prints the flags of one command. Both always
+match the installed version. To try it with no integration at all, run
+a whole agent session as one lease:
 
 ```sh
-gh skill install zydo/subactl
+subactl run -it --memory 16G -- claude
 ```
 
-The skill only teaches the commands: the machine the agent runs on also needs `subactl`
-on its `PATH` and a running `subactld` (see [Try it](#try-it) and
-[Install as a service](#install-as-a-service-linux)).
+[docs/integration.md](docs/integration.md) covers installing the daemon,
+starting subagents through subactl, putting the guide in the prompt, and
+the security boundary.
 
 ## Platforms
 
@@ -101,6 +99,8 @@ what did not work, are in [docs/benchmark.md](docs/benchmark.md).
 
 ## Documentation
 
+- [docs/integration.md](docs/integration.md): use subactl from an
+  existing agent harness: deployment, prompts, the security boundary.
 - [docs/tutorial.md](docs/tutorial.md): build your own multi-agent
   harness on subactl, with a working example in shell and in Go.
 - [docs/design.md](docs/design.md): the design, annotated where the
@@ -109,7 +109,6 @@ what did not work, are in [docs/benchmark.md](docs/benchmark.md).
   harness, the setup, the hypotheses and the results.
 - [docs/testing.md](docs/testing.md): the test suites, and the Linux and
   macOS machines they run on.
-- [skills/subactl/SKILL.md](skills/subactl/SKILL.md): the agent skill, how an agent uses subactl.
 - [api/openapi.yaml](api/openapi.yaml): the API.
 
 ## Status
