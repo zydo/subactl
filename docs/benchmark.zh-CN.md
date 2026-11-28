@@ -144,10 +144,12 @@ examples/mini-agent/bench/chamber/run.sh C examples/mini-agent/scenarios/radix.y
 # （worker 的上限包含它的 fixer），没有准入；A4 两者都有：
 # 用 A3 的 cgroup，并且最多同时运行三个 worker（12GiB 的 chamber 除以 3.5GiB 的
 # worker 配额；可用 MINI_AGENT_CAP 改）。A4 与 B 的区别只在于：用静态上限代替账本，
-# 并且没有容量跟踪和兜底终止。
+# 并且没有容量跟踪和兜底终止。A4b 是按 B 的预算限制的 A4，同时两个 worker：
+# B 的 worker 共用 lead 的 9GiB 配额，A4 的三个用的是整个 chamber。
 examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A2
 examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
 examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4
+examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4b
 bin/bench report --in /tmp/bench
 
 # L 组，或任何一组用真实模型做 lead：通过 BENCH_ARGS 传入大脑，

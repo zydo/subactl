@@ -160,6 +160,7 @@ func TestReportGolden(t *testing.T) {
 	writeGroup(t, in, "A2", []Summary{{OrphansAfter: 18, HostOOM: 120000, Completion: 0.33, WorkLost: 4, UtilMean: 0.5, MemCurrentAfter: f64(2.0)}, {OrphansAfter: 0, HostOOM: 116000, Completion: 0.41, WorkLost: 4, UtilMean: 0.52}})
 	writeGroup(t, in, "A3", []Summary{{HostOOM: 800, Completion: 0.26, WorkLost: 1, UtilMean: 0.13, MemCurrentAfter: f64(0.44)}})
 	writeGroup(t, in, "A4", []Summary{{HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: f64(0.05), AnonAfter: f64(0.01), ShmemAfter: f64(0.01), ShmFilesAfter: f64(0.02)}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
+	writeGroup(t, in, "A4b", []Summary{{Completion: 0.30, WorkLost: 2, UtilMean: 0.15, MemCurrentAfter: f64(0.04), AnonAfter: f64(0)}})
 	writeGroup(t, in, "B", []Summary{{Completion: 0.41, UtilMean: 0.16, WorkLost: 16, SafetyNet: 1, MemCurrentAfter: f64(0.03), Codes: map[string]int{"200": 30, "413": 2}}})
 	writeGroup(t, in, "C", []Summary{{Completion: 0.53, UtilMean: 0.2, WorkLost: 21}})
 	groups, err := LoadResults(in)
@@ -171,7 +172,7 @@ func TestReportGolden(t *testing.T) {
 	}
 	got, _ := os.ReadFile(filepath.Join(out, "report.md"))
 	for _, want := range []string{"A: without subactl", "A2: 4 at once", "A3: a cgroup per worker, no admission", "A4: a cgroup per worker, 3 at once",
-		"B: static envelopes", "C: suggested envelopes", "## B relative to A4", "| packages done | 39% | 41% | +2% |", "| safety-net kills | 0.0 | 1.0 | +1.0 |"} {
+		"A4b: a cgroup per worker, 2 at once", "B: static envelopes", "C: suggested envelopes", "## B relative to A4\n", "## B relative to A4b", "| packages done | 39% | 41% | +2% |", "| safety-net kills | 0.0 | 1.0 | +1.0 |"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("report.md lacks %q", want)
 		}

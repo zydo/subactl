@@ -12,7 +12,10 @@ type Options struct {
 	RunIndex     int
 	ScenarioPath string
 	Scenario     *scenarios.Scenario
-	Mode         string // mini-agent mode: without or with
+	Mode         string // mini-agent mode: without, with, cap, scope or capscope
+	// Cap is how many of the lead's children run at once in the modes cap
+	// and capscope; 0 leaves mini-agent's default (4 and 3).
+	Cap          int
 	MiniAgent    string // path of the mini-agent binary
 	Self         string // path of the bench binary, for the interference process
 	OutDir       string // where this run's files go

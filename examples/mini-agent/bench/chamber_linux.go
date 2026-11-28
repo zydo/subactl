@@ -378,9 +378,14 @@ func Run(o Options) (*Summary, error) {
 		}
 		env = append(env, "SUBACTL_SOCK="+sock, "MINI_AGENT_ADAPTIVE="+adaptive, "PATH="+o.BinDir+":"+os.Getenv("PATH"))
 	}
+	if o.Cap > 0 {
+		env = append(env, "MINI_AGENT_CAP="+strconv.Itoa(o.Cap))
+	}
 	switch o.Mode {
 	case "cap":
-		env = append(env, "MINI_AGENT_CAP=4")
+		if o.Cap == 0 {
+			env = append(env, "MINI_AGENT_CAP=4")
+		}
 	case "scope", "capscope":
 		// A cgroup subtree delegated to the lead's user, as systemd gives
 		// one to a user session: the lead in one leaf, a cgroup per worker

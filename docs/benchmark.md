@@ -233,10 +233,12 @@ bin/bench report --in /tmp/bench
 # A3's cgroups with at most three workers at once (the 12GiB chamber over
 # the 3.5GiB worker envelope; MINI_AGENT_CAP changes it). A4 differs from
 # B only in a static cap instead of the ledger, and no capacity tracking
-# or safety net.
+# or safety net. A4b is A4 held to B's budget, two workers at once: B's
+# workers share the lead's 9GiB envelope, A4's three the whole chamber.
 examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A2
 examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
 examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4
+examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4b
 
 # Group L, or any group with a real model as the lead: pass the brain
 # through BENCH_ARGS and the key in the environment.
