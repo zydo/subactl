@@ -29,6 +29,12 @@ still put the whole session in one lease: see
   leases, but the kernel does not enforce anything; see
   [Platforms](../README.md#platforms).
 
+subactld keeps a reserve it never hands out: by default the larger of
+15% of memory and 8GiB, at most half (on 16GiB that leaves 8GiB for
+agents, on 32GiB 24GiB, on 64GiB 54.4GiB). On a machine that runs little
+but agents, lower it with `--reserve`; see
+[Platforms](../README.md#platforms).
+
 The CLI and the daemon find each other through `SUBACTL_SOCK`, or the
 default socket. Inside a lease, `SUBACTL_SOCK`, `SUBACTL_LEASE_ID` and
 `SUBACTL_SCRATCH` are set for you.

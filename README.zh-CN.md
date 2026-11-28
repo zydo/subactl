@@ -42,6 +42,16 @@ subactl 只支持 **Linux 和 macOS**。在其他任何系统（包括 Windows�
 - **Linux** 强制执行：cgroup v2，每个 lease 一个 cgroup，内存硬限，内核侧整组终止，防逃逸，按 cgroup 归属认定身份。daemon 以 root 运行，可以由 systemd 托管。
 - **macOS** 只做监控：没有 cgroup，backend 从进程表追踪每个 lease 的进程，每 200 毫秒检查一次它们的 physical footprint，超限的 lease 被终止。它把每项能力如实报告为 soft 或 monitor_only，要求硬性强制的请求会被拒绝。daemon 以普通用户运行。
 
+subactld 保留一部分内存（**预留线**）从不分配出去，留给系统和所有不是 agent 的程序。默认值是内存的 15% 与 8GiB 中较大的那个，最多为内存的一半（macOS 上是 25%，因为那里的上限只是监控）：
+
+| 内存 | 预留（Linux） | 留给 agent | 预留（macOS） | 留给 agent |
+| --- | --- | --- | --- | --- |
+| 16GiB | 8GiB | 8GiB | 8GiB | 8GiB |
+| 32GiB | 8GiB | 24GiB | 8GiB | 24GiB |
+| 64GiB | 9.6GiB | 54.4GiB | 16GiB | 48GiB |
+
+在几乎只跑 agent 的机器上，比如构建服务器或容器里，可以用 `subactld --reserve` 调低：基准测试 12GiB 的舱用的是 1.8GiB。桌面机上保持默认，因为浏览器和 IDE 用掉的内存，subactl 要等它没了才看得见。
+
 ## 效果如何
 
 subactl 是对着一个基准测试开发的：一个精简的 multi-agent harness 把 [radix-ui/primitives](https://github.com/radix-ui/primitives) 组件库升级到 React 19，每个包一个 worker，每个 worker 起自己的 dev server 和浏览器，在一台物理 Linux 机器上 12GiB 的“爆炸舱”里运行。简要结果：

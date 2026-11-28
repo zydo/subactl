@@ -76,6 +76,22 @@ included, the build fails at once with
   reports every capability as soft or monitor_only, and a request that
   needs hard enforcement is refused. The daemon runs as an ordinary user.
 
+subactld keeps a **reserve** of memory it never hands out, for the system
+and everything that is not an agent. By default it is the larger of 15%
+of memory and 8GiB, at most half of memory (25% on macOS, where limits
+are only monitored):
+
+| memory | reserve (Linux) | left for agents | reserve (macOS) | left for agents |
+| --- | --- | --- | --- | --- |
+| 16GiB | 8GiB | 8GiB | 8GiB | 8GiB |
+| 32GiB | 8GiB | 24GiB | 8GiB | 24GiB |
+| 64GiB | 9.6GiB | 54.4GiB | 16GiB | 48GiB |
+
+Lower it with `subactld --reserve` on a machine that does little but run
+agents, such as a build server or a container: the benchmark's 12GiB
+chamber runs with 1.8GiB. Keep the default on a desktop, where a browser
+and an IDE use memory subactl does not see until it is gone.
+
 ## Does it work?
 
 subactl is developed against a benchmark: a minimal multi-agent harness

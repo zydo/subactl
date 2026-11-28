@@ -13,6 +13,8 @@ subactl 管的是**进程**。只有当 harness 通过 subactl 把子 agent 作�
 - **Linux**：按[作为服务安装](../README.zh-CN.md#作为服务安装linux)把 `subactld` 装成 systemd 服务。可以启动 agent 的用户加入 `subactl` 组。运行 agent 的用户不要加入 `subactl-admin`，见[安全边界](#安全边界)。
 - **macOS**：以你自己的身份运行 `subactld`。它会监控并杀掉超限的 lease，但内核不做任何强制，见[平台](../README.zh-CN.md#平台)。
 
+subactld 保留一部分内存从不分配出去：默认是内存的 15% 与 8GiB 中较大的那个，最多为一半（16GiB 的机器留给 agent 的是 8GiB，32GiB 是 24GiB，64GiB 是 54.4GiB）。在几乎只跑 agent 的机器上，可以用 `--reserve` 调低，见[平台](../README.zh-CN.md#平台)。
+
 CLI 和 daemon 通过 `SUBACTL_SOCK` 或默认 socket 找到彼此。在 lease 内部，`SUBACTL_SOCK`、`SUBACTL_LEASE_ID` 和 `SUBACTL_SCRATCH` 已经设好。
 
 ## 包裹现有 agent
