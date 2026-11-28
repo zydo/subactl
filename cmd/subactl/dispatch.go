@@ -77,6 +77,7 @@ type dispatcher struct {
 	retries  int
 	max      int // 0: no cap besides memory
 	backfill int
+	headWait time.Duration // 0: the head waits for room forever
 	argv     []string
 	outDir   string
 }
@@ -98,6 +99,7 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	wall := fs.Duration("wall", 0, "wall-time limit of each child, e.g. 30m (0 is unlimited)")
 	maxN := fs.Int("max", 0, "at most this many children at once (0: as many as memory allows)")
 	backfill := fs.Int("backfill", 4, "tasks are started in input order; when the next one does not fit, start at most this many later ones past it, then wait for it")
+	headWait := fs.Duration("head-wait", 10*time.Minute, "end the next task as unschedulable when it has found no room for this long, and go on with the rest (0 waits forever)")
 	retries := fs.Int("retries", 1, "times to retry a task that ended 413 (with more memory) or 503 (at the same size)")
 	outDir := fs.String("out", "", "directory for one TASK.json per task (default: $SUBACTL_SCRATCH/results)")
 	parent := fs.String("parent", "", "lease to start the children under (default: your own)")
@@ -112,8 +114,8 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	if *from == "" {
 		return 2, errors.New("--from is required: a file with one task per line, or - for stdin")
 	}
-	if *maxN < 0 || *retries < 0 || *backfill < 0 {
-		return 2, errors.New("--max, --retries and --backfill cannot be negative")
+	if *maxN < 0 || *retries < 0 || *backfill < 0 || *headWait < 0 {
+		return 2, errors.New("--max, --retries, --backfill and --head-wait cannot be negative")
 	}
 	tasks, err := readTasks(*from)
 	if err != nil {
@@ -135,7 +137,7 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 
 	d := &dispatcher{
 		api: c.api, out: c.out, parent: api.LeaseID(*parent), kind: *kind, memory: memory.n, growTo: growTo.n,
-		wall: *wall, output: output.n, retries: *retries, max: *maxN, backfill: *backfill,
+		wall: *wall, output: output.n, retries: *retries, max: *maxN, backfill: *backfill, headWait: *headWait,
 		argv: argv, outDir: *outDir,
 	}
 	results := d.run(ctx, tasks)
@@ -271,7 +273,7 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 	// to the next task before a retry of the one that ended is back in
 	// the queue.
 	var oursMu sync.Mutex
-	ours := map[api.LeaseID]bool{}
+	ours := map[api.LeaseID]int64{} // the children running, and their limits
 	evctx, stopEvents := context.WithCancel(ctx)
 	defer stopEvents()
 	go func() {
@@ -279,7 +281,7 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 			switch e.Type {
 			case "TERMINATED", "RESIZED":
 				oursMu.Lock()
-				own := ours[e.Lease]
+				_, own := ours[e.Lease]
 				oursMu.Unlock()
 				if !own {
 					signal()
@@ -297,12 +299,18 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 	defer timer.Stop()
 	for len(queue) > 0 || running > 0 {
 		if ctx.Err() == nil {
+			var held int64
+			oursMu.Lock()
+			for _, m := range ours {
+				held += m
+			}
+			oursMu.Unlock()
 			var started []admitted
-			queue, started = a.pass(ctx, queue, running, finish)
+			queue, started = a.pass(ctx, queue, running, held, finish)
 			for _, s := range started {
 				running++
 				oursMu.Lock()
-				ours[s.ls.ID] = true
+				ours[s.ls.ID] = s.ls.Envelope.Memory
 				oursMu.Unlock()
 				go func() {
 					t, err := d.start(ctx, s.ls, s.j.task)
@@ -317,7 +325,11 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 			break
 		}
 		if len(queue) > 0 && ctx.Err() == nil && (d.max == 0 || running < d.max) {
-			timer.Reset(jitter(backoff))
+			wait := jitter(backoff)
+			if until, ok := a.deadline(); ok {
+				wait = max(0, min(wait, time.Until(until)))
+			}
+			timer.Reset(wait)
 		} else {
 			timer.Stop()
 		}
@@ -393,6 +405,24 @@ type admission struct {
 	// head is the task at the head when the last pass ended, and passed
 	// how many later tasks were started past it while it waited.
 	head, passed int
+	// since is when the head was first refused for want of room; zero
+	// while it has not been.
+	since time.Time
+}
+
+// setHead makes the task at idx the head.
+func (a *admission) setHead(idx int) {
+	if idx != a.head {
+		a.head, a.passed, a.since = idx, 0, time.Time{}
+	}
+}
+
+// deadline is when the head is to be given up, if it is waiting.
+func (a *admission) deadline() (time.Time, bool) {
+	if a.since.IsZero() || a.d.headWait == 0 {
+		return time.Time{}, false
+	}
+	return a.since.Add(a.d.headWait), true
 }
 
 type admitted struct {
@@ -404,7 +434,7 @@ type admitted struct {
 // what started or failed for good. It asks for no size larger than or
 // equal to one already refused in the pass, so that a queue of tasks that
 // do not fit costs one request, not one per task.
-func (a *admission) pass(ctx context.Context, queue []*job, running int, finish func(*job)) ([]*job, []admitted) {
+func (a *admission) pass(ctx context.Context, queue []*job, running int, held int64, finish func(*job)) ([]*job, []admitted) {
 	d := a.d
 	var started []admitted
 	refused := int64(math.MaxInt64)
@@ -429,9 +459,7 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, finish 
 		return suggestion
 	}
 	for i := 0; i < len(queue); {
-		if len(queue) > 0 && queue[0].idx != a.head {
-			a.head, a.passed = queue[0].idx, 0
-		}
+		a.setHead(queue[0].idx)
 		if i > 0 && a.passed >= d.backfill {
 			break
 		}
@@ -473,7 +501,20 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, finish 
 			}
 			refused = j.size
 			if ae.Reason == api.ReasonCapacityShrunk {
-				refused = 0 // nothing is admitted while it lasts
+				refused = 0 // nothing is admitted while it lasts; it passes
+			} else if i == 0 {
+				// The head found no room. Siblings outside dispatch may
+				// hold it for good: after --head-wait it is given up.
+				if a.since.IsZero() {
+					a.since = time.Now()
+				} else if until, ok := a.deadline(); ok && !time.Now().Before(until) {
+					j.attempts++
+					j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, a.unschedulable(ctx, j, held)
+					queue = slices.Delete(queue, 0, 1)
+					finish(j)
+					refused = int64(math.MaxInt64) // the next head is asked for afresh
+					continue
+				}
 			}
 			i++
 			continue
@@ -490,10 +531,23 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, finish 
 		queue = slices.Delete(queue, i, i+1)
 		started = append(started, admitted{j: j, ls: ls})
 	}
-	if len(queue) > 0 && queue[0].idx != a.head {
-		a.head, a.passed = queue[0].idx, 0
+	if len(queue) > 0 {
+		a.setHead(queue[0].idx)
 	}
 	return queue, started
+}
+
+// unschedulable is the error of a head given up after --head-wait: its
+// size against what the parent has and who holds it.
+func (a *admission) unschedulable(ctx context.Context, j *job, held int64) *api.Error {
+	d := a.d
+	msg := fmt.Sprintf("found no room for %s in %v", api.FormatBytes(j.size), d.headWait)
+	if av, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
+		msg += fmt.Sprintf(": %s has an envelope of %s with %s kept for itself; its children hold %s, %s of it by other leases than this dispatch's",
+			av.Lease, api.FormatBytes(av.MemoryLimit), api.FormatBytes(av.MemorySelf),
+			api.FormatBytes(av.MemoryAllocated), api.FormatBytes(max(0, av.MemoryAllocated-held)))
+	}
+	return &api.Error{Code: "unschedulable", Message: msg + " (--head-wait)"}
 }
 
 // never reports, the first time a task is refused for its parent's

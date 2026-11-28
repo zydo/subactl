@@ -466,3 +466,51 @@ func TestTaskLabelsUnique(t *testing.T) {
 		t.Errorf("foo, foo, foo-2: %q", got)
 	}
 }
+
+// A head that can never fit, because a sibling outside dispatch holds the
+// parent's room for good, is given up after --head-wait with an error
+// that says why, and the queue goes on.
+func TestDispatchHeadWait(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newModel(10 * gb)
+		m.hold(6*gb, time.Hour)
+		d := modelDispatcher(t, m, gb, 2)
+		d.headWait = time.Minute
+		tasks := append([]string{"big"}, numbered("small", 20)...)
+		jobs := make([]*job, len(tasks))
+		for i, task := range tasks {
+			jobs[i] = &job{idx: i, task: task, label: task, memory: gb, result: taskResult{Task: task}}
+		}
+		jobs[0].memory = 6 * gb
+		began := time.Now()
+		results := d.runJobs(t.Context(), jobs)
+		if took := time.Since(began); took > 30*time.Minute {
+			t.Fatalf("the run took %v: the big task held the queue", took)
+		}
+		big := results[0]
+		if big.Error == nil || big.Error.Code != "unschedulable" {
+			t.Fatalf("big: %+v, want unschedulable", big)
+		}
+		for _, want := range []string{"6GiB", "1m0s", "an envelope of 10GiB", "0B kept for itself", "6GiB of it by other leases"} {
+			if !strings.Contains(big.Error.Message, want) {
+				t.Errorf("the error %q does not say %q", big.Error.Message, want)
+			}
+		}
+		// It was given up at about a minute: the next small task started then.
+		var after []time.Duration
+		for _, s := range m.starts {
+			after = append(after, s.at.Sub(began))
+		}
+		if len(after) < 3 || after[2] < time.Minute || after[2] > time.Minute+2*time.Second {
+			t.Errorf("starts at %v: two small ones past the head (--backfill 2), the third once it is given up at 1m", after)
+		}
+		for _, r := range results[1:] {
+			if !r.ok() {
+				t.Errorf("%s: %+v", r.Task, r)
+			}
+		}
+		if len(m.startsOf("big")) != 0 {
+			t.Error("big started")
+		}
+	})
+}

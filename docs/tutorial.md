@@ -210,8 +210,11 @@ is the same loop in a few lines of shell). It starts the tasks in the
 order of the list; when the next one does not fit, at most `--backfill`
 later ones (4 by default) start past it, then none until it has, so a
 large task, or one retried with more memory, is not starved by small
-ones. It asks subactld for room only when something may have freed some,
-not once per waiting task. Have the model start it with
+ones. A task that has found no room for `--head-wait` (10 minutes by
+default), because something outside the dispatch holds it, ends as
+`unschedulable` with what holds the memory, and the rest go on. It asks
+subactld for room only when something may have freed some, not once per
+waiting task. Have the model start it with
 `--detach` and check on it in later calls, never wait for children
 inside a bash call: a harness that ends a timed-out command's process
 group, as mini-agent does, ends the children started in it too, in the

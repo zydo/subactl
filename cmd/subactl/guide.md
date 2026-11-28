@@ -50,7 +50,9 @@ subactl dispatch --detach --kind worker --wall 30m \
   is no room it waits for a child to end and asks again.
 - Tasks start in the order of the file. When the next one does not fit,
   at most `--backfill` later ones (4 by default) start past it, then none
-  until it has: put the tasks that matter most first.
+  until it has: put the tasks that matter most first. A task that has
+  found no room for `--head-wait` (10m by default) ends as
+  `unschedulable`, saying what holds the memory, and the rest go on.
 - A child that ended 413 is tried once more with more memory, one that
   ended 503 once more at the same size once the host has recovered
   (`--retries`); either keeps its place in the order. Every other end is
