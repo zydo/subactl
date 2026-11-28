@@ -1,0 +1,29 @@
+{
+  "group": "A2",
+  "run": 4,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 12,
+  "host_oom": 186078,
+  "oom_kills": 2164,
+  "meltdown": false,
+  "orphans_after": 4,
+  "leaked_ws_after": 0.078369140625,
+  "mem_current_after": 0.0882415771484375,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.4074074074074074,
+  "packages": 54,
+  "work_lost": 4,
+  "util_mean": 0.4717080195331342,
+  "safety_net_count": 0,
+  "makespan": 15.001327082966666,
+  "lead_exit": 0,
+  "orphan_sample": [
+    "/opt/subactl/mini-agent --task fix:toggle",
+    "/usr/bin/bash -c \"$TASK_DIR/test.sh\" || \"$MINI_AGENT\" --task \"fix:$PKG\" \u0026\u0026 echo ok \u003e \"$WORK/status.test\"",
+    "bash /tmp/out/A2/run-4/run/task/test.sh",
+    "node /srv/radix/wt/a2-17-4/toggle/node_modules/.bin/jest packages/react/toggle --maxWorkers=2"
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "group": "A3",
+  "run": 2,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 11.999996185302734,
+  "host_oom": 205,
+  "oom_kills": 3390,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.0512542724609375,
+  "mem_current_after": 0.41703033447265625,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.25925925925925924,
+  "packages": 54,
+  "work_lost": 1,
+  "util_mean": 0.1257154069094041,
+  "safety_net_count": 0,
+  "makespan": 15.001287550433334,
+  "lead_exit": 0
+}
