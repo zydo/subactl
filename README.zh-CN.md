@@ -114,6 +114,8 @@ sudo systemctl daemon-reload && sudo systemctl enable --now subactld
 
 ## 开发
 
+构建和测试需要 Go 1.26 或更高版本（见 `go.mod`）。更早的 `go` 命令会自动下载该工具链，除非设置了 `GOTOOLCHAIN=local`。
+
 ```sh
 make lint test
 make integration   # Linux：用 sudo 运行；其他系统：在特权 Docker 容器里运行

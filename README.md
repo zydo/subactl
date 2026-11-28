@@ -174,6 +174,10 @@ outlives the daemon, whether or not it comes back.
 
 ## Develop
 
+Building and testing need Go 1.26 or later, as `go.mod` says. An older
+`go` command downloads that toolchain by itself unless
+`GOTOOLCHAIN=local` is set.
+
 ```sh
 make lint test
 make integration   # Linux: under sudo; elsewhere: in a privileged Docker container
