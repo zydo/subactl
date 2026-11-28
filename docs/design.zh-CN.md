@@ -191,7 +191,7 @@ subactld 对每个配额请求只回答两种结果：批准，或者拒绝并�
 **容量缩水与兜底终止**：有效容量随外部占用变化，分两个阈值处理：
 
 - **容量缩水（只拒绝，不终止）**：外部占用增长，导致已分配的顶层硬限之和超过有效容量，即 I-B 暂时不成立。subactld 推送 `CAPACITY_SHRUNK`，此后新的 acquire 和提高配额一律拒绝（`capacity_shrunk`），直到恢复。已分配不等于已使用，所以此时不终止任何 acgroup。
-- **兜底终止（subactld 唯一的自主动作）**：宿主 MemAvailable 实际跌破预留线，并连续 3 次采样如此（滞回，避免抖动）。先推送 `CAPACITY_SHRUNK`，给 planner 一个短窗口（默认 5 秒）自行释放；窗口结束仍不足时，每次终止一个 acgroup，等它回收完成、内存释放后再重新评估，直到可用内存回到预留线以上。终止码为 503 SAFETY\_NET。实现：每终止一个之后，滞回计数清零，下一个至少要再等连续 3 次新的低于预留线的读数。两类 `CAPACITY_SHRUNK` 用 `reason` 区分：`allocated_exceeds_capacity`（只拒绝）与 `below_reserve`（随后兜底终止）。
+- **兜底终止（subactld 唯一的自主动作）**：宿主 MemAvailable 实际跌破预留线，并连续 3 次采样如此（滞回，避免抖动）。先推送 `CAPACITY_SHRUNK`，给 planner 一个短窗口（默认 5 秒）自行释放；窗口结束仍不足时，每次终止一个 acgroup，等它回收完成、内存释放后再重新评估，直到可用内存回到预留线以上。终止码为 503 SAFETY\_NET。实现：每终止一个之后，滞回计数清零，下一个至少要再等连续 3 次新的低于预留线的读数。两类 `CAPACITY_SHRUNK` 用 `reason` 区分：`allocated_exceeds_capacity`（只拒绝）与 `below_reserve`（随后兜底终止）。`GET /v1/host` 说明宿主当前处于哪种状态（`capacity_shrunk`、`below_reserve`）；`subactl dispatch` 在重试以 503 结束的任务之前，会等待它恢复。
   - **容量护栏**（实现）：采样式的兜底终止至少要 3 秒才会动手，挡不住更快的暴涨。实验中（L 组第 5 次）外部干扰占着 3.6GiB 时，几个早已获准的 worker 同时开出数百个进程，两秒内从 0.3GiB 涨到 8.3GiB，整个爆炸舱撞上自己的上限，内核清空了整个舱。因此 cgroup2 backend 给所有 lease 共同的父 cgroup 设 `memory.max`，每秒更新为 MemTotal − 外部占用 − 预留线的一半：比兜底终止的触发线低半条预留线，所以有时间时仍由兜底终止先预警、再挑选；只有快过采样的暴涨才由内核在 lease 之间挑一个整组终止，而不是让宿主 OOM。父 cgroup 和 lease 目录都不设 `memory.oom.group`（只设在 `_self/` 上，见嵌套），每次只终止一个 lease，不会连带它上面的 lead。这样终止的 lease 记 503，evidence 中 `detected_by` 为 `kernel`。集成测试中，同样的暴涨在 63–98 毫秒内被终止，宿主的上限没有被触及；关掉护栏时宿主上限被撞。
 - **终止顺序**：planner 事先提交过 `kill_order` 提示时按它执行；否则默认先终止叶子节点，同为叶子时按当前用量从大到小，用最少的终止次数释放内存。实现：先选当前用量最大的 lead 树；树内若有 lease 带 `kill_order`，取数值最小者；否则取用量最大的叶子；同用量按 id 排序以保证可复现。
 - 5 秒窗口对 LLM planner 基本来不及响应，实际只对代码实现的 planner 和事先声明的 `kill_order` 有意义。兜底终止是一条确定的规则，不涉及判断。正常运行时它不会触发；一旦触发，就说明预留线或外部负载需要重新评估。
@@ -332,7 +332,7 @@ subactl/                         # module: github.com/zydo/subactl
 
 | 方法 | 路径 | 作用 |
 | --- | --- | --- |
-| GET | /v1/host | 有效容量、已分配额度、外部占用、预留线、能力矩阵 |
+| GET | /v1/host | 有效容量、已分配额度、外部占用、预留线、能力矩阵。实现：另有 `capacity_shrunk` 和 `below_reserve`，客户端可以据此判断宿主何时恢复 |
 | GET | /v1/leases/{id}/available | 本节点子树的剩余预算与建议配额；可用 `?kind=` 指定要包含的 kind（实现） |
 | POST | /v1/leases | 申请配额：参数为 envelope、parent、require、tty，以及可选的 kill\_order 与声明式策略。没有 parent 时创建 lead，发起请求的 operator 进程成为 holder。201 表示批准，409 表示拒绝并附 reason |
 | POST | /v1/leases/{id}/spawn | 在 acgroup 内启动进程 |
@@ -370,7 +370,7 @@ subactl spawn --wait --kind worker --memory "$(subactl suggest worker)" --wall 3
 - **shell 无关**：subactl 是普通可执行文件，不依赖 shell 函数、alias 或 source，任何 shell 都能调用；补全脚本为 bash、zsh、fish 各生成一份（实现：`subactl completion bash|zsh|fish`）。agent 一侧的工具固定为 bash 语义（找不到 bash 时退回 `/bin/sh`），可以配置，但不跟随用户的 `$SHELL`：LLM 写的命令以 bash 语义为主，zsh 在 word splitting、glob 无匹配时报错、数组下标等方面的差异会让命令出错；固定 shell 也保证实验可复现。
 - `subactl run --memory 8G -- <第三方 agent 命令>`（不带 `-it`）：把未经修改的第三方 agent 作为一个退化的叶子节点整体纳入管理。它没有 adapter，只能用信号通信，只有硬限、wall 和整组回收兜底。实现：保留。在 VM 上分别包装了内存泄漏、挂起、输出失控、留下后台进程的程序，各得 413、408、414、200，均无残留进程。
 
-**CLI 命令**（实现）：`host`、`run`、`spawn`、`available`、`ls`、`get`、`resize`、`terminate`、`kill`、`wait-children`、`suggest`、`trace`、`audit`、`events`、`notify`、`inbox`、`beacon`、`done`、`resize-request`、`metrics`、`top`、`completion`。退出码：0 表示成功或 lease 以 2xx 结束；1 表示 daemon 拒绝或出错，错误以 JSON 写到 stderr；2 表示用法错误；3 表示等到的 lease 以非 2xx 结束；130 表示被中断。与 daemon 的连接中途断开时，CLI 说明 daemon 已停止、它的 lease 都已结束。
+**CLI 命令**（实现）：`host`、`run`、`spawn`、`dispatch`、`available`、`ls`、`get`、`resize`、`terminate`、`kill`、`wait-children`、`suggest`、`trace`、`audit`、`events`、`notify`、`inbox`、`beacon`、`done`、`resize-request`、`metrics`、`top`、`guide`、`help`、`completion`；每个命令都接受 `--help`。退出码：0 表示成功或 lease 以 2xx 结束；1 表示 daemon 拒绝或出错，错误以 JSON 写到 stderr；2 表示用法错误；3 表示等到的 lease 以非 2xx 结束；130 表示被中断。与 daemon 的连接中途断开时，CLI 说明 daemon 已停止、它的 lease 都已结束。
 
 ## 终止码与审计
 
@@ -488,7 +488,7 @@ subactld 需要和 planner 及其子 agent 通信，包括向子 agent 当前的
 - planner 与 subagent 之间的控制面通信必须经过 subactl，且只能经过 subactl。控制面包括：生命周期、资源、状态、进度信标和控制消息。
 - 数据面（任务描述、结果文件）不经过 subactl，只以引用形式传递。例如 subagent 把结果写到自己 lease 的 scratch 目录，再通过 done 把路径交给 planner。审计日志因此能看到"谁在什么时候交付了什么"，而 subactl 不搬运内容本身，也不承担持久化和背压。
 
-**双向插话**：subactl 既能向下给 subagent 插话，也能向上给 planner 插话（planner 不一定是 lead）。向上的事件包括：子 agent 触限、退出、申请扩容、停滞、完成后闲置。adapter 只在 planner 换轮时注入，所以天然是批量的：每轮注入一次摘要，同一 (lease, 事件类型) 合并为一条，不另设限流引擎。实现：事件类型为 `TERMINATED`、`NEAR_LIMIT`、`RESIZED`、`RESIZE_REQUESTED`、`DONE`、`IDLE_DONE`、`STALLED`、`CAPACITY_SHRUNK`、`ESCAPE`，另有只进 trace 不广播的 `BEACON`；合并后的摘要形如 `ls_xxx NEAR_LIMIT (x100)`。
+**双向插话**：subactl 既能向下给 subagent 插话，也能向上给 planner 插话（planner 不一定是 lead）。向上的事件包括：子 agent 触限、退出、申请扩容、停滞、完成后闲置。adapter 只在 planner 换轮时注入，所以天然是批量的：每轮注入一次摘要，同一 (lease, 事件类型) 合并为一条，不另设限流引擎。实现：事件类型为 `TERMINATED`、`NEAR_LIMIT`、`RESIZED`、`RESIZE_REQUESTED`、`DONE`、`IDLE_DONE`、`STALLED`、`CAPACITY_SHRUNK`、`ESCAPE`、`LIMIT_HIT`（仅用于 `--on-limit victim`，见“嵌套”），另有只进 trace 不广播的 `BEACON`；合并后的摘要形如 `ls_xxx NEAR_LIMIT (x100)`。
 
 **意见、截止与兜底**：LLM 负责优雅地遵循 subactl 的意见，但不能保证绝对遵循，所以 subactl 发出的每条意见都必须同时带上截止时间和到期后的确定性兜底动作。subactl 只发下表中的意见，不发出基于启发式判断的建议。
 
@@ -640,7 +640,7 @@ C 组的 planner 用确定性规则实现（代码 planner），以保证可复�
 
 **由模型担任 planner（L 组，实现）**：lead 换成 DeepSeek，由它决定每个 worker 的配额和同时运行的数量，其下的 worker 与 fixer 仍是与 B、C 组相同的 scripted 大脑。它保证了安全（零残留、从未触及舱的上限），但完成率 11%–39%、平均 24%，低于 B 组的固定配额，更低于 C 组的规则：它给同类 worker 的配额在不同运行之间、同一运行之内都不一致，多数小于贪婪 worker 所需，撞限更多；给得少时完成的也少。C 组那条不需要判断的规则（历史峰值的 p95 × 1.2）更好。这只是一个模型、一份提示、五次运行的结果。
 
-第五轮又跑了一个"知情"版本（`results/L-informed/`）：提示里说明建议值怎么来、低于它会丢工作、应当同时跑满。配额问题因此解决（从第 3 次起每个 upgrade worker 都拿建议值 2.9GiB，与 C 组相同），完成率却没有提高：9%–39%，平均 22%。瓶颈在派发速度：B、C 每次启动 80–95 个 upgrade worker，它只启动 11–35 个，因为它一次一个 bash 调用地手工派发，模型每一回合要几秒到几分钟。最好的一次（39%）恰恰是模型自己写了一个派发脚本、把剩下的时间交给它。模型担任 planner 时，缺的不是更好的数字，而是一个循环：C 组就是内建了建议值的这个循环。
+第五轮又跑了一个"知情"版本（`results/L-informed/`）：提示里说明建议值怎么来、低于它会丢工作、应当同时跑满。配额问题因此解决（从第 3 次起每个 upgrade worker 都拿建议值 2.9GiB，与 C 组相同），完成率却没有提高：9%–39%，平均 22%。瓶颈在派发速度：B、C 每次启动 80–95 个 upgrade worker，它只启动 11–35 个，因为它一次一个 bash 调用地手工派发，模型每一回合要几秒到几分钟。最好的一次（39%）恰恰是模型自己写了一个派发脚本、把剩下的时间交给它。模型担任 planner 时，缺的不是更好的数字，而是一个循环：C 组就是内建了建议值的这个循环。实现：这个循环现在是一个命令，`subactl dispatch`。模型把自己的任务列表一次交给它，最好加 `--detach`。它按输入顺序启动任务，在父 lease 的内存允许的范围内同时尽量多跑。下一个任务放不下时，最多让 `--backfill` 个（默认 4 个）后面的任务越过它先启动，之后在它启动之前不再启动别的。以 413 结束的任务会用多一半的内存重试，以 503 结束的任务等宿主恢复后按原大小重试；两者都保留原来的位置。它只在自己的某个子任务结束、别的 lease 结束或缩小、或者 1 到 10 秒的退避到期时才向 subactld 申请，绝不是每个等待的任务各申请一次。排在最前面的任务如果即使 dispatch 自己的子任务全部结束也放不下，等过 `--head-wait`（默认 10 分钟）后就以 `unschedulable` 放弃。每个任务的结果是一个 JSON 文件；只有每个任务都以 2xx 结束，退出码才是 0。
 
 **真实模型复核（实现）**：lead 和 worker 都由 DeepSeek 担任，真正去改代码，8 个包，A、B 两组各 2 次。A 组两次都完成 8/8，但留下 153 和 84 个进程（storybook、esbuild，最多占 4.25GiB），舱的上限被触及数千到数万次；B 组两次都完成 8/8，零残留，从未触及上限。（第五轮补跑 A 组第 3 次以取得逐秒数据：同样 8/8，留下 141 个进程、2.94GiB，舱的上限被触及 9432 次。）scripted 大脑得到的 H1、H2 在真实模型下同样成立；而且真实模型不需要剧本指示，自己就会留下 dev server 不关。
 

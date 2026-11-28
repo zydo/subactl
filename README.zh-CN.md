@@ -23,7 +23,7 @@ subactl 把每个 agent 放进一个 **lease**：一组进程，带一个从父�
 - **lease 结束时，其中的一切都会消失**：它启动的每个进程，不管用什么方式启动，以及它下面的每个 lease。
 - **机器不会倒。** agent 以外的东西占走内存时，subactl 停止接纳新 lease、警告各个 planner；仍不够时，赶在内核动手之前一次终止一个 lease。
 
-围绕这三条，还有：按实测峰值给出的建议配额、NEAR_LIMIT 预警、运行时长与输出量上限、说明每个 lease 为何结束的终止码、审计日志、Prometheus 指标、`subactl top` 与逐个 lease 的追溯，以及 agent 树的 inbox 与进度信标。`subactld` 是 daemon，`subactl` 是 CLI；唯一的契约是 [api/openapi.yaml](api/openapi.yaml)，Go client 在 [client](client)。
+围绕这三条，还有：按实测峰值给出的建议配额、NEAR_LIMIT 预警、运行时长与输出量上限、说明每个 lease 为何结束的终止码、`subactl dispatch`（把一整份任务列表作为子 agent 按顺序运行，在内存允许的范围内同时尽量多跑）、审计日志、Prometheus 指标、`subactl top` 与逐个 lease 的追溯，以及 agent 树的 inbox 与进度信标。`subactld` 是 daemon，`subactl` 是 CLI；唯一的契约是 [api/openapi.yaml](api/openapi.yaml)，Go client 在 [client](client)。
 
 ## 在 agent harness 中使用
 
@@ -64,6 +64,8 @@ subactl 是对着一个基准测试开发的：一个精简的 multi-agent harne
 
 换成真实模型来干活而不是剧本，结论一样：两种情况都完成了全部的包，但不用 subactl 时每次都留下 84 到 153 个进程、撑满了舱；用了 subactl 一次都没有。实验前设定的四个假设中，一个成立，两个被否证，一个在固定配额下成立、在建议配额下不成立；细节（包括没奏效的部分）见 [docs/benchmark.zh-CN.md](docs/benchmark.zh-CN.md)。
 
+上表比较的对象是完全不做隔离。与更简单的隔离方式对比的消融实验正在进行，最初的数字对 subactl 不利。每个 worker 一个嵌套 cgroup、用相同的配额、在整个舱上静态限制最多三个 worker（A4 组），前两次运行各完成了 68.5%，从未撑满舱，也没有留下任何东西（[临时运行数据](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)）。差距的一部分来自预算不同：B 的 worker 共用场景里 9GiB 的 lead 配额。给 subactl 的 lead 整个舱、以及撞限时只结束内核选中的受害者的那几组，正在运行，用来把其余部分分开。这些组跑完后会替换这张表。
+
 ## 文档
 
 - [docs/integration.zh-CN.md](docs/integration.zh-CN.md)：在现有 agent harness 中使用 subactl：部署、prompt、安全边界。
@@ -71,6 +73,7 @@ subactl 是对着一个基准测试开发的：一个精简的 multi-agent harne
 - [docs/design.zh-CN.md](docs/design.zh-CN.md)：设计文档，实现与设计不同之处已标注。
 - [docs/benchmark.zh-CN.md](docs/benchmark.zh-CN.md)：基准测试：任务、harness、实验设置、假设与结果。
 - [docs/testing.zh-CN.md](docs/testing.zh-CN.md)：各测试套件，以及运行它们的 Linux 与 macOS 机器。
+- [docs/proposals/overcommit.zh-CN.md](docs/proposals/overcommit.zh-CN.md)：一份待决定的提案：subactld 是否应该在某些情况下超卖内存。
 - [api/openapi.yaml](api/openapi.yaml)：API。
 
 ## 状态

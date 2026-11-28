@@ -38,8 +38,10 @@ envelope that comes out of its parent's. It keeps three promises:
 
 Around this: suggested envelopes from measured peaks, NEAR_LIMIT warnings,
 wall-time and output limits, termination codes that say why each lease
-ended, an audit log, Prometheus metrics, `subactl top` and per-lease
-traces, and an inbox and progress beacons for the agent tree. `subactld`
+ended, `subactl dispatch` to run a whole task list as children in order
+and as many at once as memory allows, an audit log, Prometheus metrics,
+`subactl top` and per-lease traces, and an inbox and progress beacons for
+the agent tree. `subactld`
 is the daemon, `subactl` the CLI; the only contract is
 [api/openapi.yaml](api/openapi.yaml), with a Go client in [client](client).
 
@@ -113,6 +115,17 @@ hypotheses set before the runs, one held, two were refuted, and one held
 for fixed envelopes and failed for suggested ones; the details, including
 what did not work, are in [docs/benchmark.md](docs/benchmark.md).
 
+The comparison above is with no isolation at all. An ablation against
+simpler isolation is running now, and its first numbers go against
+subactl. A nested cgroup per worker with the same envelopes and a static
+cap of three workers on the whole chamber (group A4) completed 68.5%
+in each of its first two runs, never filled the chamber and left nothing
+behind ([provisional runs](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)). Part of the gap is a difference in
+budget: B's workers share the scenario's 9GiB lead envelope. Groups that
+give subactl's lead the whole chamber, and that end only the kernel's
+victim at a limit, are running to separate the rest. This table is
+replaced when they finish.
+
 ## Documentation
 
 - [docs/integration.md](docs/integration.md): use subactl from an
@@ -125,6 +138,8 @@ what did not work, are in [docs/benchmark.md](docs/benchmark.md).
   harness, the setup, the hypotheses and the results.
 - [docs/testing.md](docs/testing.md): the test suites, and the Linux and
   macOS machines they run on.
+- [docs/proposals/overcommit.md](docs/proposals/overcommit.md): a proposal,
+  for decision, on whether subactld should ever oversell memory.
 - [api/openapi.yaml](api/openapi.yaml): the API.
 
 ## Status

@@ -45,7 +45,17 @@ subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/nul
   -- my-agent --task task-1.md
 ```
 
-`--wait` 以 JSON 打印终止记录。退出状态：子 agent 以 2xx 结束为 0，否则为 3，请求被拒绝为 1。因为没有空间而被拒（`parent_budget`、`mem_budget`、`capacity_shrunk`）意味着"等一等再申请"，不是失败。Go client、子 agent 再派生子 agent、把控制消息转进 agent 循环，见[教程](tutorial.zh-CN.md)。
+`--wait` 以 JSON 打印终止记录。退出状态：子 agent 以 2xx 结束为 0，否则为 3，请求被拒绝为 1。因为没有空间而被拒（`parent_budget`、`mem_budget`、`capacity_shrunk`）意味着"等一等再申请"，不是失败。
+
+要跑一份任务列表，用一条命令把它们全部启动，而不必自己写这个"等一等再申请"的循环：
+
+```sh
+subactl dispatch --detach --kind worker --wall 30m --from tasks.txt -- my-agent --task {}
+```
+
+它每行启动一个子 agent，按顺序，在父 lease 的内存允许的范围内同时尽量多跑；以 413 结束的任务会加内存重试，以 503 结束的任务按原大小重试。`--backfill` 和 `--head-wait` 规定较小的任务最多能越过一个放不下的任务多少个，以及一个始终放不下的任务何时放弃；其余参数见 `subactl dispatch --help`。每个任务的结果在 `--out` 下的 `TASK.json` 里。
+
+Go client、子 agent 再派生子 agent、把控制消息转进 agent 循环，见[教程](tutorial.zh-CN.md)。
 
 ## 告诉模型
 

@@ -77,9 +77,24 @@ subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/nul
 `--wait` prints the termination record as JSON. The exit status is 0 if
 the child ended 2xx, 3 otherwise, and 1 if the request was refused. A
 refusal for lack of room (`parent_budget`, `mem_budget`,
-`capacity_shrunk`) means "wait and ask again", not failure. For the Go
-client, for children that start children, and for relaying control
-messages into the agent loop, see the [tutorial](tutorial.md).
+`capacity_shrunk`) means "wait and ask again", not failure.
+
+To run a list of tasks, start them all with one command instead of
+writing that wait-and-ask loop:
+
+```sh
+subactl dispatch --detach --kind worker --wall 30m --from tasks.txt -- my-agent --task {}
+```
+
+It starts one child per line, in order, as many at once as the parent's
+memory allows, and retries a task that ended 413 with more memory and
+one that ended 503 at the same size. `--backfill` and `--head-wait` say
+how far smaller tasks may pass one that does not fit, and when a task
+that never fits is given up; `subactl dispatch --help` has the rest.
+Each task's result is in `TASK.json` under `--out`.
+
+For the Go client, for children that start children, and for relaying
+control messages into the agent loop, see the [tutorial](tutorial.md).
 
 ## Tell the model
 
