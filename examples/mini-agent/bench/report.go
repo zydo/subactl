@@ -22,7 +22,7 @@ type GroupData struct {
 // and <dir>/<group>/run-N/series.jsonl.
 func LoadResults(dir string) ([]GroupData, error) {
 	var out []GroupData
-	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "L"} {
+	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "L", "B-max", "C-max", "B-victim"} {
 		data, err := os.ReadFile(filepath.Join(dir, name, "summary.json"))
 		if os.IsNotExist(err) {
 			continue
@@ -118,6 +118,22 @@ func mean(g *GroupData, f func(Summary) float64) float64 {
 		return math.NaN()
 	}
 	return sum / float64(n)
+}
+
+// workersCell is "mean / most" of the workers that ran at once, or a dash.
+func workersCell(r Summary) string {
+	if r.WorkersMean == nil || r.WorkersMax == nil {
+		return "–"
+	}
+	return fmt.Sprintf("%.1f / %d", *r.WorkersMean, *r.WorkersMax)
+}
+
+// optInt is an optional count, NaN when the run did not make it.
+func optInt(p *int) float64 {
+	if p == nil {
+		return math.NaN()
+	}
+	return float64(*p)
 }
 
 // opt is an optional measurement, NaN when the run did not make it.
@@ -246,17 +262,20 @@ func WriteSeriesParquet(path string, groups []GroupData) error {
 
 // Colours per group, readable on white and distinct without relying on
 // red against green.
-var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "A4": "#5d6d7e", "A4b": "#95a5a6", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
+var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "A4": "#5d6d7e", "A4b": "#95a5a6", "B-max": "#1f4e8c", "C-max": "#136b45", "B-victim": "#5dade2", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
 
 var groupLabel = map[string]string{
-	"A":   "A: without subactl",
-	"A2":  "A2: 4 at once, process-group kill",
-	"A3":  "A3: a cgroup per worker, no admission",
-	"A4":  "A4: a cgroup per worker, 3 at once",
-	"A4b": "A4b: a cgroup per worker, 2 at once (B's budget)",
-	"B":   "B: static envelopes",
-	"C":   "C: suggested envelopes that grow",
-	"L":   "L: a model as planner",
+	"A":        "A: without subactl",
+	"A2":       "A2: 4 at once, process-group kill",
+	"A3":       "A3: a cgroup per worker, no admission",
+	"A4":       "A4: a cgroup per worker, 3 at once",
+	"A4b":      "A4b: a cgroup per worker, 2 at once (B's budget)",
+	"B-max":    "B-max: static envelopes, the lead given the chamber",
+	"C-max":    "C-max: suggested envelopes, the lead given the chamber",
+	"B-victim": "B-victim: B-max, only the victim ends at a limit",
+	"B":        "B: static envelopes",
+	"C":        "C: suggested envelopes that grow",
+	"L":        "L: a model as planner",
 }
 
 // MemoryChart draws the chamber's working set over time, one line per
@@ -400,9 +419,15 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 			mean(g, func(s Summary) float64 { return s.Makespan }))
 	}
 	b.WriteString(ablation(groups))
-	b.WriteString(versus(groups, "A4"))
-	b.WriteString(versus(groups, "A4b"))
-	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it anonymous | of it shared | shm files left | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	// The headline pairs first; "B relative to A4" only when there is no
+	// B-max to compare instead.
+	for _, c := range comparisons {
+		if c.other == "B" && c.base == "A4" && find(groups, "B-max") != nil {
+			continue
+		}
+		b.WriteString(versus(groups, c.base, c.other, c.title))
+	}
+	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it anonymous | of it shared | shm files left | completion | work lost | utilisation | workers at once (mean / most) | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range groups {
 		for _, r := range g.Runs {
 			var codes []string
@@ -410,10 +435,10 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 				codes = append(codes, fmt.Sprintf("%s×%d", code, n))
 			}
 			sort.Strings(codes)
-			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %s | %s | %s | %s | %.0f%% (of %d) | %d | %.1f%% | %d | %s |\n",
+			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %s | %s | %s | %s | %.0f%% (of %d) | %d | %.1f%% | %s | %d | %s |\n",
 				g.Name, r.Run, r.HostPeakWS, r.HostOOM, r.OOMKills, r.Meltdown, r.OrphansAfter, r.LeakedWSAfter,
 				gibCell(opt(r.MemCurrentAfter)), gibCell(opt(r.AnonAfter)), gibCell(opt(r.ShmemAfter)), gibCell(opt(r.ShmFilesAfter)),
-				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, r.SafetyNet, strings.Join(codes, " "))
+				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, workersCell(r), r.SafetyNet, strings.Join(codes, " "))
 		}
 	}
 	b.WriteString("\nThe one-second series of every run is in `series.parquet` (columns: group, run, t, ws, agents_ws, pids, oom_kills, cap_hits; memory is working set in bytes).\n")
@@ -466,7 +491,7 @@ func ablation(groups []GroupData) string {
 		}
 		return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
 	}
-	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C"} {
+	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "B-max", "C-max", "B-victim"} {
 		g := find(groups, name)
 		if g == nil || len(g.Runs) == 0 {
 			continue
@@ -482,15 +507,26 @@ func ablation(groups []GroupData) string {
 	return s.String()
 }
 
-// versus compares B with A4 or A4b, the strongest baselines without
-// subactl: the same nested cgroups with the same envelopes, and a fixed
-// cap on how many run at once where B admits by memory. Means over the
-// runs.
-func versus(groups []GroupData, name string) string {
-	b, a4 := find(groups, "B"), find(groups, name)
+// comparisons are the pairs the report sets side by side, each with what
+// it measures. A4 against B-max and C-max is the headline: one machine,
+// a static cap or subactl at the best budget it allows there. The others
+// take the difference apart.
+var comparisons = []struct{ base, other, title string }{
+	{"A4", "B-max", "B-max relative to A4: the same machine"},
+	{"A4", "C-max", "C-max relative to A4: the same machine"},
+	{"A4b", "B", "Decomposition: B relative to A4b, the same budget, admission only"},
+	{"B", "B-max", "Decomposition: B-max relative to B, the cost of the scenario's 9GiB lead"},
+	{"B-max", "B-victim", "Decomposition: B-victim relative to B-max, only the victim ends at a limit"},
+	{"A4", "B", "B relative to A4"},
+}
+
+// versus compares two groups. Means over the runs.
+func versus(groups []GroupData, baseName, otherName, title string) string {
+	b, a4 := find(groups, otherName), find(groups, baseName)
 	if b == nil || a4 == nil || len(b.Runs) == 0 || len(a4.Runs) == 0 {
 		return ""
 	}
+	name := baseName
 	rows := []struct {
 		name, format string
 		f            func(Summary) float64
@@ -503,10 +539,12 @@ func versus(groups []GroupData, name string) string {
 		{"of it shared memory", "%.2f GiB", func(r Summary) float64 { return opt(r.ShmemAfter) }},
 		{"files left in /dev/shm and /tmp", "%.2f GiB", func(r Summary) float64 { return opt(r.ShmFilesAfter) }},
 		{"safety-net kills", "%.1f", func(r Summary) float64 { return float64(r.SafetyNet) }},
+		{"workers at once, mean", "%.1f", func(r Summary) float64 { return opt(r.WorkersMean) }},
+		{"workers at once, most", "%.0f", func(r Summary) float64 { return optInt(r.WorkersMax) }},
 	}
 	var s strings.Builder
-	fmt.Fprintf(&s, "\n## B relative to %s\n\n", name)
-	fmt.Fprintf(&s, "Means over %d runs of %s and %d of B.\n\n| | %s | B | B − %s |\n| --- | --- | --- | --- |\n", len(a4.Runs), name, len(b.Runs), name, name)
+	fmt.Fprintf(&s, "\n## %s\n\n", title)
+	fmt.Fprintf(&s, "Means over %d runs of %s and %d of %s.\n\n| | %s | %s | %s − %s |\n| --- | --- | --- | --- |\n", len(a4.Runs), name, len(b.Runs), otherName, name, otherName, otherName, name)
 	for _, r := range rows {
 		x, y := mean(a4, r.f), mean(b, r.f)
 		f := func(format string, v float64) string {

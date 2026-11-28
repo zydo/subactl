@@ -150,6 +150,13 @@ examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.
 examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
 examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4
 examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4b
+
+# B-max、C-max 就是 B、C，只是 lead 拿到的是 subactld 在这个舱上肯准入的全部
+# （启动时的有效容量，即 subactl host 报告的值），而不是场景里的 9GiB；
+# B-victim 是加了 subactld --on-limit victim 的 B-max。
+examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
+examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
+examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim
 bin/bench report --in /tmp/bench
 
 # L 组，或任何一组用真实模型做 lead：通过 BENCH_ARGS 传入大脑，
@@ -157,6 +164,13 @@ bin/bench report --in /tmp/bench
 BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \
   examples/mini-agent/scenarios/radix-llm-planner.yaml 5 /tmp/bench/L
 ```
+
+各项比较分别是什么：
+
+- **A4 对 B-max 和 C-max** 是主结论：同一台机器，也就是用户在这台机器上实际要做的选择，用静态上限，还是用 subactl 在这里允许的最好预算。subactl 自己的开销，首先是预留线，都算在它头上。
+- **A4b 对 B** 是同样的预算 9GiB，相当于两个 worker：它单独比较按内存准入和静态上限。
+- **B-max 对 B** 是场景里 9GiB lead 配额的代价。
+- **B-victim 对 B-max** 是撞限时只结束内核选中的受害者带来的变化。
 
 worker 用到上限时，A3、A4 丢失工作的方式与 B 不同。在 A3、A4 里，内核只结束一个 `_self` 叶子，即装着它选中的那个进程的叶子，可能是某个 fixer 的，worker 子树的其余部分继续运行。在 B 里，用到上限的那一层 lease 连同整个子树一起结束（413，它的子 lease 是 502）。因此，按重做的子任务数计的“丢失的工作”在它们之间不能直接比较。
 

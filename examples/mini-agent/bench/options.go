@@ -15,7 +15,13 @@ type Options struct {
 	Mode         string // mini-agent mode: without, with, cap, scope or capscope
 	// Cap is how many of the lead's children run at once in the modes cap
 	// and capscope; 0 leaves mini-agent's default (4 and 3).
-	Cap          int
+	Cap int
+	// LeadMax gives the lead, under subactl, all that subactld admits on
+	// the chamber: its effective capacity at start (groups B-max, C-max,
+	// B-victim) instead of the scenario's lead envelope.
+	LeadMax bool
+	// OnLimit is passed to subactld as --on-limit when set (B-victim).
+	OnLimit      string
 	MiniAgent    string // path of the mini-agent binary
 	Self         string // path of the bench binary, for the interference process
 	OutDir       string // where this run's files go

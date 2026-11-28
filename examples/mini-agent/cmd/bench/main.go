@@ -59,7 +59,7 @@ func hog(args []string) error {
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each agent in a cgroup of its own with B's fixed envelope, nested as leases are, and no admission; A4 both, A3's cgroups and at most 3 workers at once; A4b A4 with at most 2, B's budget; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
+	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each agent in a cgroup of its own with B's fixed envelope, nested as leases are, and no admission; A4 both, A3's cgroups and at most 3 workers at once; A4b A4 with at most 2, B's budget; B-max and C-max B and C with the lead given subactld's effective capacity; B-victim B-max with subactld --on-limit victim; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
 	brain := fs.String("brain", "scripted", "brain of the lead: scripted or real (the scenario's worker_brain decides the workers')")
 	provider := fs.String("provider", "deepseek", "endpoint of a real brain; its key is read from the environment")
 	reserveFlag := fs.String("reserve", "", "reserve line inside the chamber for groups B and C (default: 15% of the chamber)")
@@ -74,10 +74,16 @@ func run(args []string) error {
 	settle := fs.Duration("settle", 60*time.Second, "how long to observe after the lead ends")
 	fs.Parse(args)
 
-	mode, ok := map[string]string{"A": "without", "A2": "cap", "A3": "scope", "A4": "capscope", "A4b": "capscope", "B": "with", "C": "with", "L": "with"}[*group]
+	mode, ok := map[string]string{"A": "without", "A2": "cap", "A3": "scope", "A4": "capscope", "A4b": "capscope",
+		"B": "with", "C": "with", "L": "with", "B-max": "with", "C-max": "with", "B-victim": "with"}[*group]
 	if !ok {
-		return fmt.Errorf("unknown group %q: want A, A2, A3, A4, A4b, B, C or L", *group)
+		return fmt.Errorf("unknown group %q: want A, A2, A3, A4, A4b, B, C, L, B-max, C-max or B-victim", *group)
 	}
+	// B-max and C-max are B and C with the lead given all that subactld
+	// admits on the chamber, the best budget subactl allows on it;
+	// B-victim is B-max with subactld --on-limit victim.
+	leadMax := *group == "B-max" || *group == "C-max" || *group == "B-victim"
+	onLimit := map[string]string{"B-victim": "victim"}[*group]
 	// A4b is A4 held to B's budget: B's workers share the lead's 9GiB
 	// envelope, two 3.5GiB workers at a time, where A4's three fill the
 	// whole 12GiB chamber.
@@ -140,8 +146,8 @@ func run(args []string) error {
 			return err
 		}
 		sum, err := bench.Run(bench.Options{
-			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots,
-			BinDir: filepath.Dir(self), Reserve: reserve, SocketGroup: grp.Name, Adaptive: *group == "C",
+			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots, LeadMax: leadMax, OnLimit: onLimit,
+			BinDir: filepath.Dir(self), Reserve: reserve, SocketGroup: grp.Name, Adaptive: *group == "C" || *group == "C-max",
 			StateDir:  stateDir(abs(*out), *group, i),
 			MiniAgent: abs(*miniAgent), Self: self, OutDir: outDir, WorkDir: abs(*workDir),
 			Brain: *brain, Provider: *provider,

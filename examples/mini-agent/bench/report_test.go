@@ -156,13 +156,17 @@ var update = flag.Bool("update", false, "rewrite the golden files under testdata
 // says. Run with -update after a deliberate change to the report.
 func TestReportGolden(t *testing.T) {
 	in, out := t.TempDir(), t.TempDir()
+	two, three := 2, 3
 	writeGroup(t, in, "A", []Summary{{OrphansAfter: 40, HostOOM: 400, Completion: 0.04, WorkLost: 30, UtilMean: 0.8, HostPeakWS: 12, MemCurrentAfter: f64(2.5)}})
 	writeGroup(t, in, "A2", []Summary{{OrphansAfter: 18, HostOOM: 120000, Completion: 0.33, WorkLost: 4, UtilMean: 0.5, MemCurrentAfter: f64(2.0)}, {OrphansAfter: 0, HostOOM: 116000, Completion: 0.41, WorkLost: 4, UtilMean: 0.52}})
 	writeGroup(t, in, "A3", []Summary{{HostOOM: 800, Completion: 0.26, WorkLost: 1, UtilMean: 0.13, MemCurrentAfter: f64(0.44)}})
-	writeGroup(t, in, "A4", []Summary{{HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: f64(0.05), AnonAfter: f64(0.01), ShmemAfter: f64(0.01), ShmFilesAfter: f64(0.02)}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
-	writeGroup(t, in, "A4b", []Summary{{Completion: 0.30, WorkLost: 2, UtilMean: 0.15, MemCurrentAfter: f64(0.04), AnonAfter: f64(0)}})
+	writeGroup(t, in, "A4", []Summary{{WorkersMean: f64(2.9), WorkersMax: &three, HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: f64(0.05), AnonAfter: f64(0.01), ShmemAfter: f64(0.01), ShmFilesAfter: f64(0.02)}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
+	writeGroup(t, in, "A4b", []Summary{{WorkersMean: f64(1.9), WorkersMax: &two, Completion: 0.30, WorkLost: 2, UtilMean: 0.15, MemCurrentAfter: f64(0.04), AnonAfter: f64(0)}})
 	writeGroup(t, in, "B", []Summary{{Completion: 0.41, UtilMean: 0.16, WorkLost: 16, SafetyNet: 1, MemCurrentAfter: f64(0.03), Codes: map[string]int{"200": 30, "413": 2}}})
 	writeGroup(t, in, "C", []Summary{{Completion: 0.53, UtilMean: 0.2, WorkLost: 21}})
+	writeGroup(t, in, "B-max", []Summary{{Completion: 0.55, UtilMean: 0.25, WorkLost: 14, MemCurrentAfter: f64(0.03), AnonAfter: f64(0), WorkersMean: f64(2.4), WorkersMax: &three}})
+	writeGroup(t, in, "C-max", []Summary{{Completion: 0.62, UtilMean: 0.3, WorkLost: 20, WorkersMean: f64(2.8), WorkersMax: &three}})
+	writeGroup(t, in, "B-victim", []Summary{{Completion: 0.6, UtilMean: 0.26, WorkLost: 5, WorkersMean: f64(2.5), WorkersMax: &three}})
 	groups, err := LoadResults(in)
 	if err != nil {
 		t.Fatal(err)
@@ -172,7 +176,9 @@ func TestReportGolden(t *testing.T) {
 	}
 	got, _ := os.ReadFile(filepath.Join(out, "report.md"))
 	for _, want := range []string{"A: without subactl", "A2: 4 at once", "A3: a cgroup per worker, no admission", "A4: a cgroup per worker, 3 at once",
-		"A4b: a cgroup per worker, 2 at once", "B: static envelopes", "C: suggested envelopes", "## B relative to A4\n", "## B relative to A4b", "| packages done | 39% | 41% | +2% |", "| safety-net kills | 0.0 | 1.0 | +1.0 |"} {
+		"A4b: a cgroup per worker, 2 at once", "B: static envelopes", "C: suggested envelopes", "B-max: static envelopes, the lead given the chamber", "C-max: suggested", "B-victim: B-max",
+		"## B-max relative to A4: the same machine", "## C-max relative to A4: the same machine", "## Decomposition: B relative to A4b, the same budget, admission only",
+		"## Decomposition: B-max relative to B, the cost", "## Decomposition: B-victim relative to B-max", "| workers at once, mean | 2.9 | 2.4 | -0.5 |", "| A4 | 1 | ", "2.9 / 3", "| packages done | 39% | 55% | +16% |"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("report.md lacks %q", want)
 		}

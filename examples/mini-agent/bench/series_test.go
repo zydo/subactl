@@ -34,3 +34,17 @@ func TestHogHoldsThenReturns(t *testing.T) {
 		t.Fatalf("took %v", d)
 	}
 }
+
+func TestSummarizeWorkers(t *testing.T) {
+	n := func(v int) *int { return &v }
+	s := &Summary{ChamberBytes: 1}
+	Summarize(s, []Sample{{Workers: n(1)}, {Workers: n(3)}, {Workers: n(2)}})
+	if s.WorkersMean == nil || *s.WorkersMean != 2 || s.WorkersMax == nil || *s.WorkersMax != 3 {
+		t.Fatalf("workers: mean %v, most %v", s.WorkersMean, s.WorkersMax)
+	}
+	old := &Summary{ChamberBytes: 1}
+	Summarize(old, []Sample{{}, {}}) // a series recorded before workers were counted
+	if old.WorkersMean != nil || old.WorkersMax != nil {
+		t.Fatal("a series without worker counts gave some")
+	}
+}

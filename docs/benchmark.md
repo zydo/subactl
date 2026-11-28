@@ -240,11 +240,31 @@ examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.
 examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4
 examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4b
 
+# B-max and C-max are B and C with the lead given all that subactld
+# admits on the chamber (its effective capacity at start, as subactl host
+# reports it) instead of the scenario's 9GiB; B-victim is B-max with
+# subactld --on-limit victim.
+examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
+examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
+examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim
+
 # Group L, or any group with a real model as the lead: pass the brain
 # through BENCH_ARGS and the key in the environment.
 BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \
   examples/mini-agent/scenarios/radix-llm-planner.yaml 5 /tmp/bench/L
 ```
+
+Which comparison is which:
+
+- **A4 against B-max and C-max** is the headline: the same machine, and
+  what a user chooses between on it, a static cap or subactl at the best
+  budget subactl allows there. subactl's own costs, the reserve line
+  above all, are counted against it.
+- **A4b against B** is the same budget, 9GiB, two workers' worth: it
+  isolates admission by memory against a static cap.
+- **B-max against B** is the cost of the scenario's 9GiB lead envelope.
+- **B-victim against B-max** is what ending only the kernel's victim at a
+  limit changes.
 
 A3 and A4 lose work differently from B when a worker reaches its limit.
 In A3 and A4 the kernel ends one `_self` leaf, the one holding the process

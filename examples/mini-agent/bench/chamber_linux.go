@@ -163,7 +163,39 @@ func (c *chamber) sample(t time.Duration, agents string) Sample {
 		// The local file counts only what this cgroup's own limit caused:
 		// a lease killed at its own limit inside the chamber is not a hit.
 		CapHits: stat(filepath.Join(c.dir, "memory.events.local"), "oom"),
+		Workers: c.workers(agents),
 	}
+}
+
+// workers counts the upgrade workers running in a leaf and below: the
+// distinct --task upgrade:... of the mini-agent processes there. A
+// supervised child and its supervisor (A2 to A4) carry the same task and
+// count once.
+func (c *chamber) workers(leaf string) *int {
+	tasks := map[string]bool{}
+	for _, pid := range c.pids(leaf) {
+		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
+		if err != nil {
+			continue
+		}
+		args := strings.Split(strings.TrimRight(string(data), "\x00"), "\x00")
+		if len(args) == 0 || filepath.Base(args[0]) != "mini-agent" {
+			continue
+		}
+		for i, a := range args {
+			task := ""
+			if a == "--task" && i+1 < len(args) {
+				task = args[i+1]
+			} else if v, ok := strings.CutPrefix(a, "--task="); ok {
+				task = v
+			}
+			if strings.HasPrefix(task, "upgrade:") {
+				tasks[task] = true
+			}
+		}
+	}
+	n := len(tasks)
+	return &n
 }
 
 // pids lists every process in a leaf and the cgroups below it.
@@ -349,10 +381,13 @@ func Run(o Options) (*Summary, error) {
 			return nil, err
 		}
 		defer dlog.Close()
-		daemon := exec.Command(filepath.Join(o.BinDir, "subactld"),
-			"--socket", sock, "--socket-group", o.SocketGroup,
+		dargs := []string{"--socket", sock, "--socket-group", o.SocketGroup,
 			"--cgroup", filepath.Join(ch.dir, agents), "--capacity-cgroup", ch.dir,
-			"--reserve", strconv.FormatInt(o.Reserve, 10), "--state", o.StateDir)
+			"--reserve", strconv.FormatInt(o.Reserve, 10), "--state", o.StateDir}
+		if o.OnLimit != "" {
+			dargs = append(dargs, "--on-limit", o.OnLimit)
+		}
+		daemon := exec.Command(filepath.Join(o.BinDir, "subactld"), dargs...)
 		daemon.Stdout, daemon.Stderr = dlog, dlog
 		if err := daemon.Start(); err != nil {
 			return nil, fmt.Errorf("start subactld: %w", err)
@@ -377,6 +412,18 @@ func Run(o Options) (*Summary, error) {
 			adaptive = "1"
 		}
 		env = append(env, "SUBACTL_SOCK="+sock, "MINI_AGENT_ADAPTIVE="+adaptive, "PATH="+o.BinDir+":"+os.Getenv("PATH"))
+		if o.LeadMax {
+			// What subactld admits on this chamber, as subactl host says.
+			out, err := exec.Command(filepath.Join(o.BinDir, "subactl"), "--socket", sock, "host").Output()
+			var h struct {
+				EffectiveCapacity int64 `json:"effective_capacity"`
+			}
+			if err != nil || json.Unmarshal(out, &h) != nil || h.EffectiveCapacity <= 0 {
+				return nil, fmt.Errorf("subactl host for the lead's envelope: %v: %s", err, out)
+			}
+			o.Log("%s run %d: the lead gets subactld's effective capacity, %.2fGiB", o.Group, o.RunIndex, float64(h.EffectiveCapacity)/gib)
+			env = append(env, "MINI_AGENT_LEAD_MEMORY="+strconv.FormatInt(h.EffectiveCapacity, 10))
+		}
 	}
 	if o.Cap > 0 {
 		env = append(env, "MINI_AGENT_CAP="+strconv.Itoa(o.Cap))

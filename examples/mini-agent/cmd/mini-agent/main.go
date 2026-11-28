@@ -482,7 +482,12 @@ func wrap(sc *scenarios.Scenario, self, task string, depth int, reg agent.Regist
 		if term.IsTerminal(int(os.Stdin.Fd())) && term.IsTerminal(int(os.Stdout.Fd())) {
 			args = append(args, "-it")
 		}
-		if m := sc.Envelopes["lead"]; m > 0 {
+		m := sc.Envelopes["lead"]
+		// The bench's B-max and C-max give the lead all the chamber has.
+		if v, err := strconv.ParseInt(os.Getenv("MINI_AGENT_LEAD_MEMORY"), 10, 64); err == nil && v > 0 {
+			m = v
+		}
+		if m > 0 {
 			args = append(args, "--memory", strconv.FormatInt(m, 10))
 		}
 		args = append(append(args, "--", self), os.Args[1:]...)

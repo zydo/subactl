@@ -19,6 +19,9 @@ type Sample struct {
 	Pids     int64   `json:"pids"`
 	OOMKills int64   `json:"oom_kills"` // processes killed for memory anywhere in the chamber, cumulative
 	CapHits  int64   `json:"cap_hits"`  // times the chamber's own cap was hit, cumulative
+	// Workers is how many upgrade workers were running, counted by task;
+	// nil in series recorded before it was.
+	Workers *int `json:"workers,omitempty"`
 }
 
 // Summary holds the metrics of one run, named as in the design.
@@ -42,16 +45,20 @@ type Summary struct {
 	// in /dev/shm and a tmpfs /tmp. Nil in runs made before they were
 	// measured.
 	MemCurrentAfter *float64 `json:"mem_current_after,omitempty"`
-	AnonAfter       *float64 `json:"anon_after,omitempty"`
-	ShmemAfter      *float64 `json:"shmem_after,omitempty"`
-	ShmFilesAfter   *float64 `json:"shm_files_after,omitempty"`
-	Completion      float64  `json:"completion"` // share of packages upgraded
-	Packages        int      `json:"packages"`
-	WorkLost        int      `json:"work_lost"` // subtasks killed and redone
-	UtilMean        float64  `json:"util_mean"` // mean agent working set / chamber size
-	SafetyNet       int      `json:"safety_net_count"`
-	Makespan        float64  `json:"makespan"` // minutes
-	LeadExit        int      `json:"lead_exit"`
+	// How many upgrade workers ran at once, the mean over the run's
+	// seconds and the most; nil in runs made before they were counted.
+	WorkersMean   *float64 `json:"workers_mean,omitempty"`
+	WorkersMax    *int     `json:"workers_max,omitempty"`
+	AnonAfter     *float64 `json:"anon_after,omitempty"`
+	ShmemAfter    *float64 `json:"shmem_after,omitempty"`
+	ShmFilesAfter *float64 `json:"shm_files_after,omitempty"`
+	Completion    float64  `json:"completion"` // share of packages upgraded
+	Packages      int      `json:"packages"`
+	WorkLost      int      `json:"work_lost"` // subtasks killed and redone
+	UtilMean      float64  `json:"util_mean"` // mean agent working set / chamber size
+	SafetyNet     int      `json:"safety_net_count"`
+	Makespan      float64  `json:"makespan"` // minutes
+	LeadExit      int      `json:"lead_exit"`
 	// Codes counts the leases that ended in this run by termination code
 	// (groups B and C).
 	Codes map[string]int `json:"codes,omitempty"`
@@ -66,8 +73,17 @@ const gib = float64(1 << 30)
 
 // Summarize fills the series-derived metrics of s.
 func Summarize(s *Summary, series []Sample) {
-	var sum float64
+	var sum, workers float64
+	counted := 0
 	for _, x := range series {
+		if x.Workers != nil {
+			counted++
+			workers += float64(*x.Workers)
+			if s.WorkersMax == nil || *x.Workers > *s.WorkersMax {
+				n := *x.Workers
+				s.WorkersMax = &n
+			}
+		}
 		if g := float64(x.WS) / gib; g > s.HostPeakWS {
 			s.HostPeakWS = g
 		}
@@ -77,6 +93,10 @@ func Summarize(s *Summary, series []Sample) {
 	}
 	if len(series) > 0 && s.ChamberBytes > 0 {
 		s.UtilMean = sum / float64(len(series)) / float64(s.ChamberBytes)
+	}
+	if counted > 0 {
+		m := workers / float64(counted)
+		s.WorkersMean = &m
 	}
 }
 
