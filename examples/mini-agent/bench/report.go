@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,7 +22,7 @@ type GroupData struct {
 // and <dir>/<group>/run-N/series.jsonl.
 func LoadResults(dir string) ([]GroupData, error) {
 	var out []GroupData
-	for _, name := range []string{"A", "B", "C", "L"} {
+	for _, name := range []string{"A", "A2", "A3", "B", "C", "L"} {
 		data, err := os.ReadFile(filepath.Join(dir, name, "summary.json"))
 		if os.IsNotExist(err) {
 			continue
@@ -221,13 +222,15 @@ func WriteSeriesParquet(path string, groups []GroupData) error {
 
 // Colours per group, readable on white and distinct without relying on
 // red against green.
-var groupColour = map[string]string{"A": "#c0392b", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
+var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
 
 var groupLabel = map[string]string{
-	"A": "A: without subactl",
-	"B": "B: static envelopes",
-	"C": "C: suggested envelopes that grow",
-	"L": "L: a model as planner",
+	"A":  "A: without subactl",
+	"A2": "A2: 4 at once, process-group kill",
+	"A3": "A3: a cgroup per worker, no admission",
+	"B":  "B: static envelopes",
+	"C":  "C: suggested envelopes that grow",
+	"L":  "L: a model as planner",
 }
 
 // MemoryChart draws the chamber's working set over time, one line per
@@ -370,7 +373,8 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 			mean(g, func(s Summary) float64 { return float64(s.SafetyNet) }),
 			mean(g, func(s Summary) float64 { return s.Makespan }))
 	}
-	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString(ablation(groups))
+	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it shared | shm files left | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range groups {
 		for _, r := range g.Runs {
 			var codes []string
@@ -378,8 +382,9 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 				codes = append(codes, fmt.Sprintf("%s×%d", code, n))
 			}
 			sort.Strings(codes)
-			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %.0f%% (of %d) | %d | %.1f%% | %d | %s |\n",
+			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %.2f GiB | %.2f GiB | %.2f GiB | %.0f%% (of %d) | %d | %.1f%% | %d | %s |\n",
 				g.Name, r.Run, r.HostPeakWS, r.HostOOM, r.OOMKills, r.Meltdown, r.OrphansAfter, r.LeakedWSAfter,
+				r.MemCurrentAfter, r.ShmemAfter, r.ShmFilesAfter,
 				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, r.SafetyNet, strings.Join(codes, " "))
 		}
 	}
@@ -405,4 +410,40 @@ func WriteReport(dir string, groups []GroupData) ([]Verdict, error) {
 		}
 	}
 	return verdicts, WriteSeriesParquet(filepath.Join(dir, "series.parquet"), groups)
+}
+
+// ablation sets group B beside the baselines that have part of what it
+// has: A2 a cap on how many run at once and process-group kills, A3 a
+// cgroup per worker with the same fixed envelopes but no admission. It
+// shows the range over the runs as well as the mean: with five runs a
+// group, the ranges, not a test, say whether a difference is there.
+func ablation(groups []GroupData) string {
+	b := find(groups, "B")
+	if b == nil || (find(groups, "A2") == nil && find(groups, "A3") == nil) {
+		return ""
+	}
+	var s strings.Builder
+	s.WriteString("\n## Ablation: what subactl adds over simpler isolation\n\n")
+	s.WriteString("Mean, and the range over the runs in brackets.\n\n| group | completion | cap hits | processes left | memory left in the cgroup | subtasks lost |\n| --- | --- | --- | --- | --- | --- |\n")
+	cell := func(g *GroupData, f func(Summary) float64, format string) string {
+		lo, hi := math.Inf(1), math.Inf(-1)
+		for _, r := range g.Runs {
+			v := f(r)
+			lo, hi = math.Min(lo, v), math.Max(hi, v)
+		}
+		return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
+	}
+	for _, name := range []string{"A", "A2", "A3", "B", "C"} {
+		g := find(groups, name)
+		if g == nil || len(g.Runs) == 0 {
+			continue
+		}
+		fmt.Fprintf(&s, "| %s | %s | %s | %s | %s | %s |\n", groupLabel[g.Name],
+			cell(g, func(r Summary) float64 { return 100 * r.Completion }, "%.0f%%"),
+			cell(g, func(r Summary) float64 { return float64(r.HostOOM) }, "%.0f"),
+			cell(g, func(r Summary) float64 { return float64(r.OrphansAfter) }, "%.0f"),
+			cell(g, func(r Summary) float64 { return r.MemCurrentAfter }, "%.2f GiB"),
+			cell(g, func(r Summary) float64 { return float64(r.WorkLost) }, "%.0f"))
+	}
+	return s.String()
 }

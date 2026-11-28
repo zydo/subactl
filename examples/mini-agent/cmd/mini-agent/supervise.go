@@ -1,0 +1,175 @@
+package main
+
+import (
+	"bufio"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"syscall"
+	"time"
+
+	"github.com/zydo/subactl/examples/mini-agent/scenarios"
+)
+
+// The two baselines between "without" (no limits at all) and "with"
+// (subactl). Each child agent is run under a small supervisor, the outer
+// mini-agent, the way a harness without subactl would do it at its best:
+//
+//   - cap: at most MINI_AGENT_CAP of the lead's children at once (default
+//     4), each in a process group of its own. The cap is on the lead's
+//     children only: a worker waiting for its own fixer must not hold the
+//     slot that fixer waits for. When a child ends, or is killed, the
+//     supervisor kills its process group and the process group of every
+//     command its bash tool ran. What left those groups (setsid, a daemon)
+//     is not found.
+//   - scope: each child in a cgroup of its own under MINI_AGENT_SCOPE_BASE,
+//     with the scenario's fixed envelope for its kind as memory.max, as
+//     "systemd-run --scope -p MemoryMax=..." gives it, and no admission:
+//     as many children at once as the planner starts. When the child ends
+//     the supervisor kills the cgroup, as stopping the scope would.
+const (
+	envCap       = "MINI_AGENT_CAP"
+	envScopeBase = "MINI_AGENT_SCOPE_BASE"
+	// envPgids names the file where a supervised child records the process
+	// group of every bash command it runs, for its supervisor to kill.
+	envPgids = "MINI_AGENT_PGIDS"
+)
+
+// supervise runs this same mini-agent command as a supervised child and
+// returns its exit status.
+func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, depth int) (int, error) {
+	if task == "" {
+		return 0, errors.New("only a child agent is supervised")
+	}
+	cmd := exec.Command(self, os.Args[1:]...)
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
+	cmd.Env = append(os.Environ(), envWrapped+"=1")
+	var cleanup func(*exec.Cmd)
+	switch mode {
+	case "cap":
+		if depth == 1 {
+			release, err := takeSlot(runDir)
+			if err != nil {
+				return 0, err
+			}
+			defer release()
+		}
+		pgids, err := os.CreateTemp(runDir, "pgids-")
+		if err != nil {
+			return 0, err
+		}
+		pgids.Close()
+		defer os.Remove(pgids.Name())
+		cmd.Env = append(cmd.Env, envPgids+"="+pgids.Name())
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		cleanup = func(c *exec.Cmd) {
+			_ = syscall.Kill(-c.Process.Pid, syscall.SIGKILL)
+			for _, pg := range readPgids(pgids.Name()) {
+				_ = syscall.Kill(-pg, syscall.SIGKILL)
+			}
+		}
+	case "scope":
+		memory := sc.Envelopes[taskKind(task)]
+		if memory == 0 {
+			memory = 1 << 30
+		}
+		dir, err := newScope(os.Getenv(envScopeBase), labelOf(task), memory)
+		if err != nil {
+			return 0, err
+		}
+		if err := startInScope(cmd, dir); err != nil {
+			return 0, err
+		}
+		cleanup = func(*exec.Cmd) { killScope(dir) }
+	default:
+		return 0, fmt.Errorf("mode %q is not supervised", mode)
+	}
+	if cmd.Process == nil {
+		if err := cmd.Start(); err != nil {
+			return 0, err
+		}
+	}
+	// A signal to the supervisor is for the child.
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
+	go func() {
+		for s := range sigs {
+			_ = cmd.Process.Signal(s)
+		}
+	}()
+	err := cmd.Wait()
+	signal.Stop(sigs)
+	cleanup(cmd)
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		return 0, nil
+	case errors.As(err, &ee):
+		if ws, ok := ee.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			return 128 + int(ws.Signal()), nil
+		}
+		return ee.ExitCode(), nil
+	default:
+		return 0, err
+	}
+}
+
+// takeSlot waits for one of the run's N child slots and holds it until
+// release. A slot is a lock on a file, so that it is freed when the
+// supervisor dies however it dies.
+func takeSlot(runDir string) (release func(), err error) {
+	n, _ := strconv.Atoi(os.Getenv(envCap))
+	if n <= 0 {
+		n = 4
+	}
+	dir := filepath.Join(runDir, "slots")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	for {
+		for i := range n {
+			f, err := os.OpenFile(filepath.Join(dir, strconv.Itoa(i)), os.O_CREATE|os.O_RDWR, 0o644)
+			if err != nil {
+				return nil, err
+			}
+			if syscall.Flock(int(f.Fd()), syscall.LOCK_EX|syscall.LOCK_NB) == nil {
+				return func() { f.Close() }, nil
+			}
+			f.Close()
+		}
+		time.Sleep(200 * time.Millisecond)
+	}
+}
+
+// recordPgid appends a bash command's process group to the file the
+// supervisor reads, when there is one.
+func recordPgid(pgid int) {
+	path := os.Getenv(envPgids)
+	if path == "" {
+		return
+	}
+	if f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o644); err == nil {
+		fmt.Fprintln(f, pgid)
+		f.Close()
+	}
+}
+
+func readPgids(path string) []int {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil
+	}
+	defer f.Close()
+	var out []int
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if n, err := strconv.Atoi(sc.Text()); err == nil && n > 1 {
+			out = append(out, n)
+		}
+	}
+	return out
+}

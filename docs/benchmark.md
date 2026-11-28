@@ -223,6 +223,13 @@ examples/mini-agent/bench/chamber/run.sh B examples/mini-agent/scenarios/radix.y
 examples/mini-agent/bench/chamber/run.sh C examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C
 bin/bench report --in /tmp/bench
 
+# The baselines between A and B, for the ablation: A2 runs at most four
+# workers at once and kills each with its process groups; A3 puts each
+# worker in a cgroup of its own with B's fixed envelope, as
+# "systemd-run --scope -p MemoryMax=..." would, with no admission.
+examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A2
+examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
+
 # Group L, or any group with a real model as the lead: pass the brain
 # through BENCH_ARGS and the key in the environment.
 BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \

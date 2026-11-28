@@ -378,6 +378,20 @@ func Run(o Options) (*Summary, error) {
 		}
 		env = append(env, "SUBACTL_SOCK="+sock, "MINI_AGENT_ADAPTIVE="+adaptive, "PATH="+o.BinDir+":"+os.Getenv("PATH"))
 	}
+	switch o.Mode {
+	case "cap":
+		env = append(env, "MINI_AGENT_CAP=4")
+	case "scope":
+		// A cgroup subtree delegated to the lead's user, as systemd gives
+		// one to a user session: the lead in one leaf, a cgroup per worker
+		// beside it. Moving a process between them needs write access at
+		// their common ancestor, which is why the lead is inside it too.
+		agents, leadLeaf = "user", "user/lead"
+		if err := delegate(ch.dir, o.UID, o.GID); err != nil {
+			return nil, fmt.Errorf("delegate a cgroup to the lead: %w", err)
+		}
+		env = append(env, "MINI_AGENT_SCOPE_BASE="+filepath.Join(ch.dir, "user", "scopes"))
+	}
 	args := []string{"--mode", o.Mode, "--scenario", o.ScenarioPath, "--run-dir", runDir}
 	if o.Brain == "real" {
 		args = append(args, "--brain", "real", "--provider", o.Provider)
@@ -489,6 +503,9 @@ func Run(o Options) (*Summary, error) {
 	left := ch.pids(agents)
 	sum.OrphansAfter = len(left)
 	sum.LeakedWSAfter = float64(workingSet(filepath.Join(ch.dir, agents))) / gib
+	sum.MemCurrentAfter = float64(readInt(filepath.Join(ch.dir, agents, "memory.current"))) / gib
+	sum.ShmemAfter = float64(stat(filepath.Join(ch.dir, agents, "memory.stat"), "shmem")) / gib
+	sum.ShmFilesAfter = float64(tmpfsBytes(o.UID, o.OutDir)) / gib
 	for i, pid := range left {
 		if i == 8 {
 			break
@@ -553,4 +570,62 @@ func Run(o Options) (*Summary, error) {
 		return nil, err
 	}
 	return sum, nil
+}
+
+// delegate gives the user a cgroup subtree in the chamber, user/, with a
+// leaf for the lead and a parent for the workers' cgroups, the files a
+// delegatee may write chowned to it, as systemd does with Delegate=yes.
+func delegate(chamber string, uid, gid int) error {
+	user := filepath.Join(chamber, "user")
+	for _, d := range []string{user, filepath.Join(user, "lead"), filepath.Join(user, "scopes")} {
+		if err := os.Mkdir(d, 0o755); err != nil {
+			return err
+		}
+		for _, f := range []string{"", "cgroup.procs", "cgroup.threads", "cgroup.subtree_control"} {
+			if err := os.Chown(filepath.Join(d, f), uid, gid); err != nil {
+				return err
+			}
+		}
+	}
+	for _, d := range []string{user, filepath.Join(user, "scopes")} {
+		if err := enable(d); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// tmpfsBytes is how much the user's files take in /dev/shm and, if it is
+// a tmpfs, /tmp: memory that no process holds and no cgroup removal frees.
+// The bench's own directory is not counted.
+func tmpfsBytes(uid int, skip string) int64 {
+	dirs := []string{"/dev/shm"}
+	if mounts, err := os.ReadFile("/proc/mounts"); err == nil {
+		for line := range strings.SplitSeq(string(mounts), "\n") {
+			if f := strings.Fields(line); len(f) > 2 && f[1] == "/tmp" && f[2] == "tmpfs" {
+				dirs = append(dirs, "/tmp")
+			}
+		}
+	}
+	var total int64
+	for _, dir := range dirs {
+		_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+			if err != nil {
+				return nil
+			}
+			if d.IsDir() && path == skip {
+				return filepath.SkipDir
+			}
+			if !d.Type().IsRegular() {
+				return nil
+			}
+			if info, err := d.Info(); err == nil {
+				if st, ok := info.Sys().(*syscall.Stat_t); ok && int(st.Uid) == uid {
+					total += st.Blocks * 512
+				}
+			}
+			return nil
+		})
+	}
+	return total
 }

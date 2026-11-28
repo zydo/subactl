@@ -47,6 +47,9 @@ type Config struct {
 	// it is the agent's stdout, which is what the lease's output limit
 	// measures: a command that writes without end is then caught by it.
 	Mirror io.Writer
+	// OnStart, when set, is told the process group of every bash command
+	// as it starts, so that a supervisor can kill it later.
+	OnStart func(pgid int)
 }
 
 // All returns the four tools.
@@ -234,6 +237,9 @@ func (t *bash) Run(ctx context.Context, input json.RawMessage) (string, error) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	if err := cmd.Start(); err != nil {
 		return "", err
+	}
+	if t.OnStart != nil {
+		t.OnStart(cmd.Process.Pid) // the group leader: its pid is the group's id
 	}
 	done := make(chan error, 1)
 	go func() { done <- cmd.Wait() }()

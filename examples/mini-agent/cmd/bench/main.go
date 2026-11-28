@@ -59,7 +59,7 @@ func hog(args []string) error {
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	group := fs.String("group", "A", "experiment group: A without subactl, B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
+	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each worker in a cgroup of its own with B's fixed envelope and no admission; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
 	brain := fs.String("brain", "scripted", "brain of the lead: scripted or real (the scenario's worker_brain decides the workers')")
 	provider := fs.String("provider", "deepseek", "endpoint of a real brain; its key is read from the environment")
 	reserveFlag := fs.String("reserve", "", "reserve line inside the chamber for groups B and C (default: 15% of the chamber)")
@@ -74,8 +74,9 @@ func run(args []string) error {
 	settle := fs.Duration("settle", 60*time.Second, "how long to observe after the lead ends")
 	fs.Parse(args)
 
-	if *group != "A" && *group != "B" && *group != "C" && *group != "L" {
-		return fmt.Errorf("unknown group %q: want A, B, C or L", *group)
+	mode, ok := map[string]string{"A": "without", "A2": "cap", "A3": "scope", "B": "with", "C": "with", "L": "with"}[*group]
+	if !ok {
+		return fmt.Errorf("unknown group %q: want A, A2, A3, B, C or L", *group)
 	}
 	if *group == "L" && *brain != "real" {
 		return fmt.Errorf("group L is a real planner: give --brain real")
@@ -126,10 +127,6 @@ func run(args []string) error {
 	grp, err := user.LookupGroupId(u.Gid)
 	if err != nil {
 		return err
-	}
-	mode := "without"
-	if *group != "A" {
-		mode = "with"
 	}
 
 	var all []*bench.Summary
