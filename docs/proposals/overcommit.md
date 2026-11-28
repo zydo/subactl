@@ -23,12 +23,18 @@ capacity it can guarantee?
 - The planner model was limited by dispatch speed, not memory (group L:
   11 to 35 workers a run against 80 to 95). Overselling does nothing for
   it; `subactl dispatch` addresses it.
-- *Provisional until the ablation finishes:* A2, a cap of four with no
-  memory limits, used about half the chamber and completed 37%, hitting
-  the chamber's cap 117,000 to 213,000 times a run. A4 (a nested cgroup
-  per worker with B's envelopes and a cap of three) will say how much B's
-  admission adds over a static cap. The earlier A3 runs used a flat layout
-  and are void.
+- *Provisional until the ablation finishes* (runs on
+  [bench-data](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)): A2, a cap of four with no memory limits, completed
+  31.5% to 40.7% (37.4% on average over five runs), hitting the chamber's
+  cap 116,587 to 212,865 times a run (`A2/`). A4, a nested cgroup per
+  worker with B's envelopes and a cap of three on the whole chamber,
+  completed 68.5% in each of its two runs so far, never hit the cap, and
+  left nothing behind (`A4-probe/`, `A4-round6-run1/`). B, in three runs
+  of the same period, completed 40.7% to 44.4% (`B-old-binaries/`). If
+  that holds, a static cap on nested cgroups beats subactl on this task
+  by a wide margin. B's lead envelope (9GiB) and its ending of a whole
+  subtree at a limit are the two differences the next runs separate. The
+  earlier A3 runs used a flat layout and are void.
 
 ## Option A: group D, controlled overselling, as an experiment
 
@@ -103,3 +109,14 @@ the same nested cgroups and limits but a static cap.
 | neither beats A4 | admission is not the selling point; a static cap does as well | run D: it is the experiment that could make admission one |
 | B beats A4, C does not | admission helps with fixed envelopes, but sizing them tighter gains nothing over a cap. C's tighter envelopes are already a mild overselling of what workers use | Option B: a stronger D-F is unlikely to help |
 | C beats A4, B does not | the gain comes from sizing by measurement, not from admission as such | run D-usage, which takes sizing by measurement further; D-F is less likely to help |
+
+Two more groups say what kind of fix the gap needs, if A4 stays ahead:
+
+- **B-max and C-max** are B and C with the lead given all that subactld
+  admits on the chamber. If they close the gap, the scenario's 9GiB lead
+  was the cause, and the fix is in how a harness sizes its lead, not in
+  subactld.
+- **B-victim** is B-max with `--on-limit victim`, which ends only the
+  kernel's victim at a limit. If it closes most of what is left of the
+  gap, the fix is the limit semantics, not overselling. Neither D variant
+  is then the next step.
