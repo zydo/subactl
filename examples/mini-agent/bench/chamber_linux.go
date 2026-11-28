@@ -153,7 +153,7 @@ func workingSet(dir string) int64 {
 	return max(readInt(filepath.Join(dir, "memory.current"))-stat(filepath.Join(dir, "memory.stat"), "inactive_file"), 0)
 }
 
-func (c *chamber) sample(t time.Duration, agents string) Sample {
+func (c *chamber) sample(t time.Duration, agents, mode string) Sample {
 	return Sample{
 		T:        t.Seconds(),
 		WS:       workingSet(c.dir),
@@ -163,20 +163,28 @@ func (c *chamber) sample(t time.Duration, agents string) Sample {
 		// The local file counts only what this cgroup's own limit caused:
 		// a lease killed at its own limit inside the chamber is not a hit.
 		CapHits: stat(filepath.Join(c.dir, "memory.events.local"), "oom"),
-		Workers: c.workers(agents),
+		Workers: c.workers(agents, mode),
 	}
 }
 
 // workers counts the upgrade workers running in a leaf and below: the
-// distinct --task upgrade:... of the mini-agent processes there. A
-// supervised child and its supervisor (A2 to A4) carry the same task and
-// count once.
-func (c *chamber) workers(leaf string) *int {
+// distinct --task upgrade:... of the mini-agent processes there that run
+// as agents. In A2 to A4 a supervisor carries its child's task too, and
+// waits with it for a slot; only the child, which runs with
+// MINI_AGENT_WRAPPED=1, counts. So do workers under subactl, which run
+// with it as well. Group A has no supervisors: every mini-agent counts.
+func (c *chamber) workers(leaf string, mode string) *int {
 	tasks := map[string]bool{}
 	for _, pid := range c.pids(leaf) {
 		data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
 		if err != nil {
 			continue
+		}
+		if mode != "without" {
+			env, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", pid))
+			if !strings.Contains("\x00"+string(env), "\x00MINI_AGENT_WRAPPED=1\x00") {
+				continue
+			}
 		}
 		args := strings.Split(strings.TrimRight(string(data), "\x00"), "\x00")
 		if len(args) == 0 || filepath.Base(args[0]) != "mini-agent" {
@@ -470,7 +478,7 @@ func Run(o Options) (*Summary, error) {
 		tick := time.NewTicker(time.Second)
 		defer tick.Stop()
 		for {
-			series.Add(ch.sample(time.Since(start), agents))
+			series.Add(ch.sample(time.Since(start), agents, o.Mode))
 			select {
 			case <-ctx.Done():
 				return
