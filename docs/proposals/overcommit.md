@@ -23,32 +23,62 @@ capacity it can guarantee?
 - The planner model was limited by dispatch speed, not memory (group L:
   11 to 35 workers a run against 80 to 95). Overselling does nothing for
   it; `subactl dispatch` addresses it.
-- A2, a cap of four with no memory limits, used about half the chamber,
-  and completed 37%. It hit the chamber's cap 117,000 to 213,000 times a
-  run. These numbers are provisional, because the ablation is still
-  running. Its result for A4 (a cgroup per worker with B's envelopes and
-  a cap of three) will say how much B's admission adds over a static cap.
+- *Provisional until the ablation finishes:* A2, a cap of four with no
+  memory limits, used about half the chamber and completed 37%, hitting
+  the chamber's cap 117,000 to 213,000 times a run. A4 (a nested cgroup
+  per worker with B's envelopes and a cap of three) will say how much B's
+  admission adds over a static cap. The earlier A3 runs used a flat layout
+  and are void.
 
-## Option A: run group D, controlled overselling, as an experiment
+## Option A: group D, controlled overselling, as an experiment
 
-subactld admits top-level envelopes up to `--oversell F` times the
-effective capacity (default 1.0, today's behaviour). The kernel's hard
-limits, the capacity guard and the safety net stay as they are. They are
-what stops the machine from falling over when the oversold envelopes are
-used at once. Group D is B's scenario with F = 1.5, five runs on radix
+Both variants run on top of C's suggested, growing envelopes, behind an
+opt-in flag whose default is today's behaviour, five runs each on radix
 and on radix-h4.
 
-- Holds if: completion at least 5 points above B, work lost no more than
-  B's plus 20%, the chamber's cap never hit, and at most one safety-net
-  kill a run on radix (two on radix-h4).
-- Costs: I-B, "never oversell", becomes "oversell at most F", and has to
-  be said so everywhere. The safety net turns from a rare guard into a
-  scheduler that ends leases by its own choice. That is the "second
-  decision-maker" the design kept out. Kills by the net are 503s that a
+**D-F: admit top-level envelopes up to F times the effective capacity.**
+
+- Replaces I-B with: the sum of top-level hard limits is at most F ×
+  effective capacity (F = 1.5 for the experiment).
+- The capacity guard stays where it is, at the host's total minus
+  external use minus half the reserve line. It does not depend on what is
+  allocated, so it now stands between the oversold envelopes and the
+  machine.
+- Failure mode when many leases peak at once: their sum passes the guard
+  before the safety net, sampling once a second, can act. The kernel then
+  ends the whole lease it picks (503, `detected_by: kernel`), with no
+  warning and no choice by the planner. Because each limit is a real
+  limit, a single lease never takes more than its envelope, but up to
+  (F − 1) × capacity can be at stake at once.
+
+**D-usage: admit by measured use.** Each live lease is charged max(the
+90th percentile of its kind's working set, its current working set)
+instead of its hard limit. Hard limits are unchanged.
+
+- Replaces I-B with: the sum of charges is at most the effective
+  capacity. The sum of hard limits has no bound but each lease's own.
+  A kind with fewer than five samples is charged its hard limit.
+- The capacity guard is set as for D-F. Here it matters more, because
+  nothing ties the hard limits to the capacity.
+- Failure mode when many leases peak at once: on this task workers run
+  the same tests at about the same time, so peaks are correlated. A p90
+  charge then undercounts all of them together, and the guard or the
+  safety net ends leases. How often is exactly what the experiment
+  measures. A lease that grows past its charge raises it at once, so new
+  admissions stop before the next peak, but running ones are not slowed.
+
+**For either, D holds if**, against C on the same scenario: completion at
+least C's plus 5 points, lost work at most C's × 1.2, the chamber's cap
+never hit, and safety-net kills at most 1 a run on radix (2 on radix-h4).
+
+- Costs: I-B, "never oversell", becomes one of the weaker statements
+  above, everywhere it is stated. The safety net turns from a rare guard
+  into a scheduler that ends leases by its own choice. That is the
+  "second decision-maker" the design kept out. Its kills are 503s that a
   planner must retry, which `dispatch` does, but a hand-written loop may
   not.
-- Work: one flag in the ledger's capacity check, a group in the bench,
-  about 10 hours of runs. The default stays 1.0.
+- Work: a flag and a different charge in the ledger's capacity check, two
+  bench groups, about 20 hours of runs.
 
 ## Option B: keep never overselling, and say why
 
@@ -64,8 +94,12 @@ one subactl can keep: what is admitted fits.
 
 ## What decides between them
 
-If B clearly beats A4 (the ablation), memory-aware admission is what
-subactl adds, and overselling would weaken exactly that. That is a
-reason for B, or for A only as a measured, opt-in flag. If B and A4 are
-at parity, admission is not the selling point, and D is the experiment
-that could make it one.
+The ablation compares B and C, which admit by memory, with A4, which has
+the same nested cgroups and limits but a static cap.
+
+| outcome | what it means | then |
+| --- | --- | --- |
+| B and C both clearly beat A4 | admission by memory is what subactl adds; overselling would weaken exactly that | Option B, or D only as a measured opt-in |
+| neither beats A4 | admission is not the selling point; a static cap does as well | run D: it is the experiment that could make admission one |
+| B beats A4, C does not | admission helps with fixed envelopes, but sizing them tighter gains nothing over a cap. C's tighter envelopes are already a mild overselling of what workers use | Option B: a stronger D-F is unlikely to help |
+| C beats A4, B does not | the gain comes from sizing by measurement, not from admission as such | run D-usage, which takes sizing by measurement further; D-F is less likely to help |
