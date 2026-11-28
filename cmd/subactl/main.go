@@ -24,36 +24,102 @@ import (
 	"github.com/zydo/subactl/client"
 )
 
-const usage = `usage: subactl [--socket PATH] <command> [flags] [-- command...]
+// command describes one subcommand. This table is the only place a command
+// is described: the usage text, each command's --help and the completion
+// scripts are all made from it.
+type command struct {
+	name     string
+	synopsis string // after "subactl "
+	summary  string
+	example  string // optional
+}
 
-  host                         effective capacity, allocation and capability matrix
-  run [flags] -- CMD...        start a lead agent and wait for it
-  spawn [flags] -- CMD...      start a child agent under the current lease
-  available [LEASE]            remaining budget of a subtree (default: own lease)
-  ls [--lead LEASE]            lease trees visible to the caller
-  get LEASE                    one lease, with usage and termination record
-  resize LEASE [flags]         change the envelope of a lease in your subtree
-  terminate LEASE [flags]      graceful: wait, SIGTERM, then kill the whole tree
-  kill LEASE                   kill the whole tree at once (499)
-  wait-children [LEASE]        wait for the subtree to end (default: own lease)
-  suggest KIND [--lease LEASE] suggested memory for a kind, in bytes: p95 of past peaks x 1.2
-  trace LEASE [--tree]         timeline of a lease: usage, events, memory spikes, termination;
-                               --tree adds the whole subtree, ended leases too
-  audit --lease LEASE          the same timeline, for a lease that ended long ago
-  events                       follow the events you may see, one JSON object per line
-  notify LEASE --type T        put a control message in a descendant's inbox
-  inbox                        follow your own lease's control messages
-  beacon --state S [--tool T]  report progress: working, awaiting_input or done
-  done [--result PATH]         report that the task is finished; PATH is in your scratch directory
-  resize-request --memory S    ask your parent for a larger envelope
-  metrics                      Prometheus metrics
-  top [--once]                 live view of the lead trees you may see; q quits
-  completion bash|zsh|fish     print a completion script for that shell
+var commandList = []command{
+	{"guide", "guide", "how an agent uses subactl: what to do, when, and how to react to each outcome", "subactl guide >> system-prompt.md"},
+	{"help", "help [COMMAND]", "this list, or the flags of one command", "subactl help spawn"},
+	{"host", "host", "effective capacity, allocation and capability matrix", ""},
+	{"run", "run [flags] -- CMD...", "start a lead agent and wait for it", "subactl run -it --memory 16G -- claude"},
+	{"spawn", "spawn [flags] -- CMD...", "start a child agent under the current lease",
+		`subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/null)" --wall 30m -- ./worker.sh task-1`},
+	{"available", "available [LEASE]", "remaining budget of a subtree (default: own lease)", ""},
+	{"ls", "ls [--lead LEASE]", "lease trees visible to the caller", ""},
+	{"get", "get LEASE", "one lease, with usage and termination record", ""},
+	{"resize", "resize LEASE [flags]", "change the envelope of a lease in your subtree", "subactl resize ls_7f3a9c21 --memory 6G"},
+	{"terminate", "terminate LEASE [flags]", "graceful: wait, SIGTERM, then kill the whole tree", "subactl terminate ls_7f3a9c21 --grace 30s --code 204"},
+	{"kill", "kill LEASE", "kill the whole tree at once (499)", ""},
+	{"wait-children", "wait-children [LEASE]", "wait for the subtree to end (default: own lease)", "subactl wait-children --timeout 60s"},
+	{"suggest", "suggest KIND [--lease LEASE]", "suggested memory for a kind, in bytes: p95 of past peaks x 1.2", `subactl spawn --memory "$(subactl suggest worker)" -- ./worker.sh`},
+	{"trace", "trace LEASE [--tree]", "timeline of a lease: usage, events, memory spikes, termination;\n--tree adds the whole subtree, ended leases too", ""},
+	{"audit", "audit --lease LEASE", "the same timeline, for a lease that ended long ago", ""},
+	{"events", "events", "follow the events you may see, one JSON object per line", ""},
+	{"notify", "notify LEASE --type T", "put a control message in a descendant's inbox", `subactl notify ls_7f3a9c21 --type NEAR_LIMIT --reason "wrap up"`},
+	{"inbox", "inbox", "follow your own lease's control messages", ""},
+	{"beacon", "beacon --state S [--tool T]", "report progress: working, awaiting_input or done", ""},
+	{"done", "done [--result PATH]", "report that the task is finished; PATH is in your scratch directory", `subactl done --result "$SUBACTL_SCRATCH/result.md"`},
+	{"resize-request", "resize-request --memory S", "ask your parent for a larger envelope", ""},
+	{"metrics", "metrics", "Prometheus metrics", ""},
+	{"top", "top [--once]", "live view of the lead trees you may see; q quits", ""},
+	{"completion", "completion bash|zsh|fish", "print a completion script for that shell", ""},
+}
 
+const usageFooter = `
+Agents: start with "subactl guide". Flags of one command: subactl COMMAND --help.
 Sizes take a binary suffix (512M, 8G). LEASE may be "self" inside a lease.
 Commands that change something accept --dry-run where the daemon supports it.
 A command that waits for a lease exits 0 if it ended with a 2xx code, else 3.
 `
+
+var usage = func() string {
+	var b strings.Builder
+	b.WriteString("usage: subactl [--socket PATH] <command> [flags] [-- command...]\n\n")
+	for _, cmd := range commandList {
+		lines := strings.Split(cmd.summary, "\n")
+		fmt.Fprintf(&b, "  %-28s %s\n", cmd.synopsis, lines[0])
+		for _, l := range lines[1:] {
+			fmt.Fprintf(&b, "  %-28s %s\n", "", l)
+		}
+	}
+	b.WriteString(usageFooter)
+	return b.String()
+}()
+
+func lookupCommand(name string) (command, bool) {
+	for _, cmd := range commandList {
+		if cmd.name == name {
+			return cmd, true
+		}
+	}
+	return command{}, false
+}
+
+// isHelp reports whether a command-line word asks for help.
+func isHelp(s string) bool {
+	switch s {
+	case "-h", "-help", "--h", "--help":
+		return true
+	}
+	return false
+}
+
+// printHelp prints the help of one command to w: what it does, its flags
+// when it has a flag set, and an example.
+func printHelp(w io.Writer, cmd command, fs *flag.FlagSet) {
+	fmt.Fprintf(w, "usage: subactl %s\n\n%s\n", cmd.synopsis, strings.ReplaceAll(cmd.summary, "\n", " "))
+	if fs != nil {
+		n := 0
+		fs.VisitAll(func(*flag.Flag) { n++ })
+		if n > 0 {
+			fmt.Fprint(w, "\nflags:\n")
+			out := fs.Output()
+			fs.SetOutput(w)
+			fs.PrintDefaults()
+			fs.SetOutput(out)
+		}
+	}
+	if cmd.example != "" {
+		fmt.Fprintf(w, "\nexample:\n  %s\n", cmd.example)
+	}
+}
 
 // pending names commands that land in later milestones.
 var pending = map[string]string{}
@@ -66,9 +132,14 @@ func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 func run(args []string, stdout, stderr io.Writer) int {
 	global := flag.NewFlagSet("subactl", flag.ContinueOnError)
 	global.SetOutput(stderr)
-	global.Usage = func() { fmt.Fprint(stderr, usage) }
+	global.Usage = func() {}
 	socket := global.String("socket", client.SocketFromEnv(), "Unix socket of subactld")
 	if err := global.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
+		fmt.Fprint(stderr, usage)
 		return 2
 	}
 	args = global.Args()
@@ -81,6 +152,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "subactl %s lands in milestone %s\n", cmd, ms)
 		return 2
 	}
+	if cmd == "help" {
+		if len(args) == 0 {
+			fmt.Fprint(stdout, usage)
+			return 0
+		}
+		cmd, args = args[0], []string{"--help"}
+	}
 	c := &cli{api: client.New(*socket), out: stdout, err: stderr}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
@@ -92,6 +170,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"notify": c.notify, "inbox": c.inbox, "beacon": c.beacon, "done": c.done, "resize-request": c.resizeRequest,
 		"top":        c.top,
 		"completion": c.completion,
+		"guide":      c.guide,
 		"suggest":    c.suggest, "trace": c.trace, "audit": c.audit, "events": c.events, "metrics": c.metrics,
 	}
 	h, ok := handlers[cmd]
@@ -104,12 +183,16 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return code
 	}
 	if errors.Is(err, flag.ErrHelp) {
-		return 2
+		// Help goes to stdout and is not an error, so that a harness or a
+		// model can read it like any other output.
+		info, _ := lookupCommand(cmd)
+		printHelp(stdout, info, c.fs)
+		return 0
 	}
 	// Errors are structured so that an LLM caller can correct itself.
 	var ae *api.Error
 	if !errors.As(err, &ae) {
-		ae = &api.Error{Code: "cli", Message: err.Error()}
+		ae = &api.Error{Code: "cli", Message: err.Error() + "; see subactl " + cmd + " --help"}
 	}
 	enc := json.NewEncoder(stderr)
 	enc.SetIndent("", "  ")
@@ -124,6 +207,7 @@ type cli struct {
 	api *client.Client
 	out io.Writer
 	err io.Writer
+	fs  *flag.FlagSet // the command's flag set, for its --help
 }
 
 func (c *cli) print(v any) {
@@ -135,6 +219,10 @@ func (c *cli) print(v any) {
 func (c *cli) flags(name string) *flag.FlagSet {
 	fs := flag.NewFlagSet("subactl "+name, flag.ContinueOnError)
 	fs.SetOutput(c.err)
+	// Help is printed by run, to stdout; a bad flag is reported as a
+	// structured error that points to --help.
+	fs.Usage = func() {}
+	c.fs = fs
 	return fs
 }
 
@@ -144,7 +232,7 @@ func leaseArg(args []string, def api.LeaseID) (api.LeaseID, []string, error) {
 	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
 		return api.LeaseID(args[0]), args[1:], nil
 	}
-	if def == "" {
+	if def == "" && !(len(args) > 0 && isHelp(args[0])) {
 		return "", nil, errors.New("a lease id is required, e.g. ls_7f3a9c21")
 	}
 	return def, args, nil
@@ -579,12 +667,15 @@ func (c *cli) waitChildren(ctx context.Context, args []string) (int, error) {
 //
 // Whether the number comes from history or is the default goes to stderr.
 func (c *cli) suggest(ctx context.Context, args []string) (int, error) {
+	fs := c.flags("suggest")
+	lease := fs.String("lease", string(api.Self), "the lease whose view to use; operators must name one of their leads")
+	if len(args) > 0 && isHelp(args[0]) {
+		return 2, flag.ErrHelp
+	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return 2, errors.New("a kind is required, e.g. subactl suggest worker")
 	}
 	kind := args[0]
-	fs := c.flags("suggest")
-	lease := fs.String("lease", string(api.Self), "the lease whose view to use; operators must name one of their leads")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2, err
 	}
@@ -807,16 +898,21 @@ func (c *cli) interactive(ctx context.Context, id api.LeaseID, cleanup func()) (
 }
 
 // commands is what the completion scripts offer.
-var commands = []string{
-	"host", "run", "spawn", "available", "ls", "get", "resize", "terminate", "kill", "wait-children",
-	"suggest", "trace", "audit", "events", "notify", "inbox", "beacon", "done", "resize-request",
-	"metrics", "top", "completion",
-}
+var commands = func() []string {
+	var out []string
+	for _, cmd := range commandList {
+		out = append(out, cmd.name)
+	}
+	return out
+}()
 
 // completion prints a completion script. subactl itself is a plain
 // executable and needs no shell function, alias or sourcing to work; the
 // scripts only add tab completion of its commands.
 func (c *cli) completion(_ context.Context, args []string) (int, error) {
+	if len(args) == 1 && isHelp(args[0]) {
+		return 2, flag.ErrHelp
+	}
 	if len(args) != 1 {
 		return 2, errors.New("name a shell: subactl completion bash|zsh|fish")
 	}

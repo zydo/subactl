@@ -24,6 +24,9 @@ type Contract struct {
 	// Schemas maps a schema name to its property names. Schemas without
 	// properties (enums) map to nil.
 	Schemas map[string][]string
+	// Enums maps an enum schema name to its values, each as written in
+	// the YAML.
+	Enums map[string][]string
 }
 
 var methods = []string{"get", "post", "put", "patch", "delete"}
@@ -38,7 +41,7 @@ func Load() (*Contract, error) {
 	if !ok {
 		return nil, fmt.Errorf("openapi.yaml: top level is not a map")
 	}
-	c := &Contract{Schemas: map[string][]string{}}
+	c := &Contract{Schemas: map[string][]string{}, Enums: map[string][]string{}}
 	paths, _ := root["paths"].(map[string]any)
 	seen := map[string]bool{}
 	for path, item := range paths {
@@ -72,6 +75,11 @@ func Load() (*Contract, error) {
 		}
 		sort.Strings(names)
 		c.Schemas[name] = names
+		if vals, ok := m["enum"].([]any); ok {
+			for _, v := range vals {
+				c.Enums[name] = append(c.Enums[name], fmt.Sprint(v))
+			}
+		}
 	}
 	if err := checkRefs(root, root); err != nil {
 		return nil, err

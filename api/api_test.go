@@ -3,6 +3,7 @@ package api_test
 import (
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -94,5 +95,40 @@ func TestCheckSocketPath(t *testing.T) {
 	err := api.CheckSocketPath(long)
 	if err == nil || !strings.Contains(err.Error(), "bytes long") {
 		t.Fatalf("a %d-byte path: %v", len(long), err)
+	}
+}
+
+// Every termination code and every refusal reason has advice, and the
+// lists match the enums in openapi.yaml, so that "subactl guide" covers
+// exactly what the daemon can return.
+func TestAdviceMatchesContract(t *testing.T) {
+	c, err := contract.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var codes []string
+	for _, code := range api.Codes() {
+		if a := api.CodeAdvice(code); a.Meaning == "" || a.Reaction == "" {
+			t.Errorf("code %d has no advice", code)
+		}
+		codes = append(codes, strconv.Itoa(code))
+	}
+	sort.Strings(codes)
+	yamlCodes := append([]string(nil), c.Enums["TerminationCode"]...)
+	sort.Strings(yamlCodes)
+	if !reflect.DeepEqual(codes, yamlCodes) {
+		t.Errorf("termination codes:\n  go   %v\n  yaml %v", codes, yamlCodes)
+	}
+	for _, r := range api.Reasons() {
+		if a := api.ReasonAdvice(r); a.Meaning == "" || a.Reaction == "" {
+			t.Errorf("reason %s has no advice", r)
+		}
+	}
+	yamlReasons := append([]string(nil), c.Enums["RejectReason"]...)
+	sort.Strings(yamlReasons)
+	reasons := api.Reasons()
+	sort.Strings(reasons)
+	if !reflect.DeepEqual(reasons, yamlReasons) {
+		t.Errorf("refusal reasons:\n  go   %v\n  yaml %v", reasons, yamlReasons)
 	}
 }
