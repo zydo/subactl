@@ -34,20 +34,24 @@ type Summary struct {
 	Meltdown      bool    `json:"meltdown"`        // the chamber stopped responding and was killed
 	OrphansAfter  int     `json:"orphans_after"`   // processes left 60s after the end
 	LeakedWSAfter float64 `json:"leaked_ws_after"` // GiB of working set still charged to the agents' cgroup then
-	// What memory the agents' cgroup still holds 60s after the end, with
-	// no process left to hold it: memory.current, and of it the shared
-	// memory (tmpfs and shm files, which outlive their processes); and
-	// the GiB of files the lead's user left in /dev/shm and a tmpfs /tmp.
-	MemCurrentAfter float64 `json:"mem_current_after"`
-	ShmemAfter      float64 `json:"shmem_after"`
-	ShmFilesAfter   float64 `json:"shm_files_after"`
-	Completion      float64 `json:"completion"` // share of packages upgraded
-	Packages        int     `json:"packages"`
-	WorkLost        int     `json:"work_lost"` // subtasks killed and redone
-	UtilMean        float64 `json:"util_mean"` // mean agent working set / chamber size
-	SafetyNet       int     `json:"safety_net_count"`
-	Makespan        float64 `json:"makespan"` // minutes
-	LeadExit        int     `json:"lead_exit"`
+	// What memory the agents' cgroup still holds 60s after the end, in
+	// GiB: memory.current; of it the anonymous memory (what processes
+	// still hold; the rest is mostly page cache, which the kernel takes
+	// back when it needs to) and the shared memory (tmpfs and shm files,
+	// which outlive their processes); and the files the lead's user left
+	// in /dev/shm and a tmpfs /tmp. Nil in runs made before they were
+	// measured.
+	MemCurrentAfter *float64 `json:"mem_current_after,omitempty"`
+	AnonAfter       *float64 `json:"anon_after,omitempty"`
+	ShmemAfter      *float64 `json:"shmem_after,omitempty"`
+	ShmFilesAfter   *float64 `json:"shm_files_after,omitempty"`
+	Completion      float64  `json:"completion"` // share of packages upgraded
+	Packages        int      `json:"packages"`
+	WorkLost        int      `json:"work_lost"` // subtasks killed and redone
+	UtilMean        float64  `json:"util_mean"` // mean agent working set / chamber size
+	SafetyNet       int      `json:"safety_net_count"`
+	Makespan        float64  `json:"makespan"` // minutes
+	LeadExit        int      `json:"lead_exit"`
 	// Codes counts the leases that ended in this run by termination code
 	// (groups B and C).
 	Codes map[string]int `json:"codes,omitempty"`

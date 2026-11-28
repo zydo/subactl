@@ -104,12 +104,36 @@ func find(groups []GroupData, name string) *GroupData {
 	return nil
 }
 
+// mean is the mean over the runs that have the value; NaN when none has.
 func mean(g *GroupData, f func(Summary) float64) float64 {
 	var sum float64
+	n := 0
 	for _, r := range g.Runs {
-		sum += f(r)
+		if v := f(r); !math.IsNaN(v) {
+			sum += v
+			n++
+		}
 	}
-	return sum / float64(len(g.Runs))
+	if n == 0 {
+		return math.NaN()
+	}
+	return sum / float64(n)
+}
+
+// opt is an optional measurement, NaN when the run did not make it.
+func opt(p *float64) float64 {
+	if p == nil {
+		return math.NaN()
+	}
+	return *p
+}
+
+// gibCell formats GiB, or a dash for a value not measured.
+func gibCell(v float64) string {
+	if math.IsNaN(v) {
+		return "–"
+	}
+	return fmt.Sprintf("%.2f GiB", v)
 }
 
 // each lists a per-run value for a group, e.g. "A: 30, 18, 6".
@@ -376,7 +400,7 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 	}
 	b.WriteString(ablation(groups))
 	b.WriteString(versusA4(groups))
-	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it shared | shm files left | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it anonymous | of it shared | shm files left | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range groups {
 		for _, r := range g.Runs {
 			var codes []string
@@ -384,9 +408,9 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 				codes = append(codes, fmt.Sprintf("%s×%d", code, n))
 			}
 			sort.Strings(codes)
-			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %.2f GiB | %.2f GiB | %.2f GiB | %.0f%% (of %d) | %d | %.1f%% | %d | %s |\n",
+			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %s | %s | %s | %s | %.0f%% (of %d) | %d | %.1f%% | %d | %s |\n",
 				g.Name, r.Run, r.HostPeakWS, r.HostOOM, r.OOMKills, r.Meltdown, r.OrphansAfter, r.LeakedWSAfter,
-				r.MemCurrentAfter, r.ShmemAfter, r.ShmFilesAfter,
+				gibCell(opt(r.MemCurrentAfter)), gibCell(opt(r.AnonAfter)), gibCell(opt(r.ShmemAfter)), gibCell(opt(r.ShmFilesAfter)),
 				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, r.SafetyNet, strings.Join(codes, " "))
 		}
 	}
@@ -427,12 +451,16 @@ func ablation(groups []GroupData) string {
 	}
 	var s strings.Builder
 	s.WriteString("\n## Ablation: what subactl adds over simpler isolation\n\n")
-	s.WriteString("Mean, and the range over the runs in brackets.\n\n| group | completion | cap hits | processes left | memory left in the cgroup | subtasks lost |\n| --- | --- | --- | --- | --- | --- |\n")
+	s.WriteString("Mean, and the range over the runs in brackets.\n\n| group | completion | cap hits | processes left | memory left in the cgroup | of it anonymous | subtasks lost |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	cell := func(g *GroupData, f func(Summary) float64, format string) string {
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for _, r := range g.Runs {
-			v := f(r)
-			lo, hi = math.Min(lo, v), math.Max(hi, v)
+			if v := f(r); !math.IsNaN(v) {
+				lo, hi = math.Min(lo, v), math.Max(hi, v)
+			}
+		}
+		if math.IsInf(lo, 1) {
+			return "–"
 		}
 		return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
 	}
@@ -441,11 +469,12 @@ func ablation(groups []GroupData) string {
 		if g == nil || len(g.Runs) == 0 {
 			continue
 		}
-		fmt.Fprintf(&s, "| %s | %s | %s | %s | %s | %s |\n", groupLabel[g.Name],
+		fmt.Fprintf(&s, "| %s | %s | %s | %s | %s | %s | %s |\n", groupLabel[g.Name],
 			cell(g, func(r Summary) float64 { return 100 * r.Completion }, "%.0f%%"),
 			cell(g, func(r Summary) float64 { return float64(r.HostOOM) }, "%.0f"),
 			cell(g, func(r Summary) float64 { return float64(r.OrphansAfter) }, "%.0f"),
-			cell(g, func(r Summary) float64 { return r.MemCurrentAfter }, "%.2f GiB"),
+			cell(g, func(r Summary) float64 { return opt(r.MemCurrentAfter) }, "%.2f GiB"),
+			cell(g, func(r Summary) float64 { return opt(r.AnonAfter) }, "%.2f GiB"),
 			cell(g, func(r Summary) float64 { return float64(r.WorkLost) }, "%.0f"))
 	}
 	return s.String()
@@ -466,9 +495,10 @@ func versusA4(groups []GroupData) string {
 		{"packages done", "%.0f%%", func(r Summary) float64 { return 100 * r.Completion }},
 		{"chamber cap hits", "%.0f", func(r Summary) float64 { return float64(r.HostOOM) }},
 		{"processes left", "%.1f", func(r Summary) float64 { return float64(r.OrphansAfter) }},
-		{"memory left in the cgroup", "%.2f GiB", func(r Summary) float64 { return r.MemCurrentAfter }},
-		{"of it shared memory", "%.2f GiB", func(r Summary) float64 { return r.ShmemAfter }},
-		{"files left in /dev/shm and /tmp", "%.2f GiB", func(r Summary) float64 { return r.ShmFilesAfter }},
+		{"memory left in the cgroup", "%.2f GiB", func(r Summary) float64 { return opt(r.MemCurrentAfter) }},
+		{"of it anonymous", "%.2f GiB", func(r Summary) float64 { return opt(r.AnonAfter) }},
+		{"of it shared memory", "%.2f GiB", func(r Summary) float64 { return opt(r.ShmemAfter) }},
+		{"files left in /dev/shm and /tmp", "%.2f GiB", func(r Summary) float64 { return opt(r.ShmFilesAfter) }},
 		{"safety-net kills", "%.1f", func(r Summary) float64 { return float64(r.SafetyNet) }},
 	}
 	var s strings.Builder
@@ -476,8 +506,13 @@ func versusA4(groups []GroupData) string {
 	fmt.Fprintf(&s, "Means over %d runs of A4 and %d of B.\n\n| | A4 | B | B − A4 |\n| --- | --- | --- | --- |\n", len(a4.Runs), len(b.Runs))
 	for _, r := range rows {
 		x, y := mean(a4, r.f), mean(b, r.f)
-		delta := strings.Replace(r.format, "%", "%+", 1)
-		fmt.Fprintf(&s, "| %s | "+r.format+" | "+r.format+" | "+delta+" |\n", r.name, x, y, y-x)
+		f := func(format string, v float64) string {
+			if math.IsNaN(v) {
+				return "–"
+			}
+			return fmt.Sprintf(format, v)
+		}
+		fmt.Fprintf(&s, "| %s | %s | %s | %s |\n", r.name, f(r.format, x), f(r.format, y), f(strings.Replace(r.format, "%", "%+", 1), y-x))
 	}
 	return s.String()
 }

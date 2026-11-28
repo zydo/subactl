@@ -503,9 +503,11 @@ func Run(o Options) (*Summary, error) {
 	left := ch.pids(agents)
 	sum.OrphansAfter = len(left)
 	sum.LeakedWSAfter = float64(workingSet(filepath.Join(ch.dir, agents))) / gib
-	sum.MemCurrentAfter = float64(readInt(filepath.Join(ch.dir, agents, "memory.current"))) / gib
-	sum.ShmemAfter = float64(stat(filepath.Join(ch.dir, agents, "memory.stat"), "shmem")) / gib
-	sum.ShmFilesAfter = float64(tmpfsBytes(o.UID, o.OutDir)) / gib
+	gibs := func(n int64) *float64 { v := float64(n) / gib; return &v }
+	sum.MemCurrentAfter = gibs(readInt(filepath.Join(ch.dir, agents, "memory.current")))
+	sum.AnonAfter = gibs(stat(filepath.Join(ch.dir, agents, "memory.stat"), "anon"))
+	sum.ShmemAfter = gibs(stat(filepath.Join(ch.dir, agents, "memory.stat"), "shmem"))
+	sum.ShmFilesAfter = gibs(tmpfsBytes(o.UID, o.OutDir))
 	for i, pid := range left {
 		if i == 8 {
 			break

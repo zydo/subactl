@@ -32,8 +32,9 @@ func writeGroup(t *testing.T, dir, name string, runs []Summary) {
 	os.WriteFile(filepath.Join(dir, name, "summary.json"), data, 0o644)
 }
 
-func yes() *bool { v := true; return &v }
-func no() *bool  { v := false; return &v }
+func yes() *bool             { v := true; return &v }
+func f64(v float64) *float64 { return &v }
+func no() *bool              { v := false; return &v }
 
 func TestJudge(t *testing.T) {
 	dir := t.TempDir()
@@ -155,11 +156,11 @@ var update = flag.Bool("update", false, "rewrite the golden files under testdata
 // says. Run with -update after a deliberate change to the report.
 func TestReportGolden(t *testing.T) {
 	in, out := t.TempDir(), t.TempDir()
-	writeGroup(t, in, "A", []Summary{{OrphansAfter: 40, HostOOM: 400, Completion: 0.04, WorkLost: 30, UtilMean: 0.8, HostPeakWS: 12, MemCurrentAfter: 2.5}})
-	writeGroup(t, in, "A2", []Summary{{OrphansAfter: 18, HostOOM: 120000, Completion: 0.33, WorkLost: 4, UtilMean: 0.5, MemCurrentAfter: 2.0}, {OrphansAfter: 0, HostOOM: 116000, Completion: 0.41, WorkLost: 4, UtilMean: 0.52}})
-	writeGroup(t, in, "A3", []Summary{{HostOOM: 800, Completion: 0.26, WorkLost: 1, UtilMean: 0.13, MemCurrentAfter: 0.44}})
-	writeGroup(t, in, "A4", []Summary{{HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: 0.05, ShmemAfter: 0.01, ShmFilesAfter: 0.02}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
-	writeGroup(t, in, "B", []Summary{{Completion: 0.41, UtilMean: 0.16, WorkLost: 16, SafetyNet: 1, MemCurrentAfter: 0.03, Codes: map[string]int{"200": 30, "413": 2}}})
+	writeGroup(t, in, "A", []Summary{{OrphansAfter: 40, HostOOM: 400, Completion: 0.04, WorkLost: 30, UtilMean: 0.8, HostPeakWS: 12, MemCurrentAfter: f64(2.5)}})
+	writeGroup(t, in, "A2", []Summary{{OrphansAfter: 18, HostOOM: 120000, Completion: 0.33, WorkLost: 4, UtilMean: 0.5, MemCurrentAfter: f64(2.0)}, {OrphansAfter: 0, HostOOM: 116000, Completion: 0.41, WorkLost: 4, UtilMean: 0.52}})
+	writeGroup(t, in, "A3", []Summary{{HostOOM: 800, Completion: 0.26, WorkLost: 1, UtilMean: 0.13, MemCurrentAfter: f64(0.44)}})
+	writeGroup(t, in, "A4", []Summary{{HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: f64(0.05), AnonAfter: f64(0.01), ShmemAfter: f64(0.01), ShmFilesAfter: f64(0.02)}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
+	writeGroup(t, in, "B", []Summary{{Completion: 0.41, UtilMean: 0.16, WorkLost: 16, SafetyNet: 1, MemCurrentAfter: f64(0.03), Codes: map[string]int{"200": 30, "413": 2}}})
 	writeGroup(t, in, "C", []Summary{{Completion: 0.53, UtilMean: 0.2, WorkLost: 21}})
 	groups, err := LoadResults(in)
 	if err != nil {
