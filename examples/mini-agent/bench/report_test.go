@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"encoding/xml"
+	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -144,5 +145,50 @@ func TestParquetRejectsRaggedColumns(t *testing.T) {
 	err := WriteParquet(&bytes.Buffer{}, []Column{{Name: "a", Int64s: []int64{1, 2}}, {Name: "b", Doubles: []float64{1}}})
 	if err == nil {
 		t.Fatal("columns of different lengths were accepted")
+	}
+}
+
+var update = flag.Bool("update", false, "rewrite the golden files under testdata")
+
+// AC2.2: a results tree with every baseline renders every group, the
+// ablation table and the B-relative-to-A4 rows, exactly as the golden file
+// says. Run with -update after a deliberate change to the report.
+func TestReportGolden(t *testing.T) {
+	in, out := t.TempDir(), t.TempDir()
+	writeGroup(t, in, "A", []Summary{{OrphansAfter: 40, HostOOM: 400, Completion: 0.04, WorkLost: 30, UtilMean: 0.8, HostPeakWS: 12, MemCurrentAfter: 2.5}})
+	writeGroup(t, in, "A2", []Summary{{OrphansAfter: 18, HostOOM: 120000, Completion: 0.33, WorkLost: 4, UtilMean: 0.5, MemCurrentAfter: 2.0}, {OrphansAfter: 0, HostOOM: 116000, Completion: 0.41, WorkLost: 4, UtilMean: 0.52}})
+	writeGroup(t, in, "A3", []Summary{{HostOOM: 800, Completion: 0.26, WorkLost: 1, UtilMean: 0.13, MemCurrentAfter: 0.44}})
+	writeGroup(t, in, "A4", []Summary{{HostOOM: 10, Completion: 0.38, WorkLost: 2, UtilMean: 0.2, MemCurrentAfter: 0.05, ShmemAfter: 0.01, ShmFilesAfter: 0.02}, {Completion: 0.40, WorkLost: 3, UtilMean: 0.22, SafetyNet: 0}})
+	writeGroup(t, in, "B", []Summary{{Completion: 0.41, UtilMean: 0.16, WorkLost: 16, SafetyNet: 1, MemCurrentAfter: 0.03, Codes: map[string]int{"200": 30, "413": 2}}})
+	writeGroup(t, in, "C", []Summary{{Completion: 0.53, UtilMean: 0.2, WorkLost: 21}})
+	groups, err := LoadResults(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteReport(out, groups); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(out, "report.md"))
+	for _, want := range []string{"A: without subactl", "A2: 4 at once", "A3: a cgroup per worker, no admission", "A4: a cgroup per worker, 3 at once",
+		"B: static envelopes", "C: suggested envelopes", "## B relative to A4", "| packages done | 39% | 41% | +2% |", "| safety-net kills | 0.0 | 1.0 | +1.0 |"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("report.md lacks %q", want)
+		}
+	}
+	golden := filepath.Join("testdata", "report.md.golden")
+	if *update {
+		if err := os.MkdirAll("testdata", 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(golden, got, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	want, err := os.ReadFile(golden)
+	if err != nil {
+		t.Fatalf("%v (run with -update to write it)", err)
+	}
+	if string(got) != string(want) {
+		t.Errorf("report.md differs from %s; run with -update if the change is meant\n--- got\n%s", golden, got)
 	}
 }

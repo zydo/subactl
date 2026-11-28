@@ -140,9 +140,12 @@ examples/mini-agent/bench/chamber/run.sh C examples/mini-agent/scenarios/radix.y
 
 # A 与 B 之间的基线，用于消融：A2 最多同时运行四个 worker，结束时连同其进程组一起杀掉；
 # A3 让每个 worker 各在一个 cgroup 里，用与 B 相同的固定配额，
-# 相当于 "systemd-run --scope -p MemoryMax=..."，没有准入。
+# 相当于 "systemd-run --scope -p MemoryMax=..."，没有准入；A4 两者都有：
+# 用 A3 的 cgroup，并且最多同时运行三个 worker（12GiB 的 chamber 除以 3.5GiB 的
+# worker 配额；可用 MINI_AGENT_CAP 改）。
 examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A2
 examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
+examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4
 bin/bench report --in /tmp/bench
 
 # L 组，或任何一组用真实模型做 lead：通过 BENCH_ARGS 传入大脑，

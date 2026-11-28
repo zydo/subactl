@@ -381,7 +381,7 @@ func Run(o Options) (*Summary, error) {
 	switch o.Mode {
 	case "cap":
 		env = append(env, "MINI_AGENT_CAP=4")
-	case "scope":
+	case "scope", "capscope":
 		// A cgroup subtree delegated to the lead's user, as systemd gives
 		// one to a user session: the lead in one leaf, a cgroup per worker
 		// beside it. Moving a process between them needs write access at

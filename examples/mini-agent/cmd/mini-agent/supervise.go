@@ -15,7 +15,7 @@ import (
 	"github.com/zydo/subactl/examples/mini-agent/scenarios"
 )
 
-// The two baselines between "without" (no limits at all) and "with"
+// The baselines between "without" (no limits at all) and "with"
 // (subactl). Each child agent is run under a small supervisor, the outer
 // mini-agent, the way a harness without subactl would do it at its best:
 //
@@ -31,6 +31,10 @@ import (
 //     "systemd-run --scope -p MemoryMax=..." gives it, and no admission:
 //     as many children at once as the planner starts. When the child ends
 //     the supervisor kills the cgroup, as stopping the scope would.
+//   - capscope: both, the strongest harness without subactl: scope's
+//     cgroup per child, and cap's slots, MINI_AGENT_CAP of them (default
+//     3, the 12GiB chamber over the 3.5GiB worker envelope). The cgroup is
+//     what is killed, so what left the process groups goes too.
 const (
 	envCap       = "MINI_AGENT_CAP"
 	envScopeBase = "MINI_AGENT_SCOPE_BASE"
@@ -48,16 +52,28 @@ func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, d
 	cmd := exec.Command(self, os.Args[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, os.Stdout, os.Stderr
 	cmd.Env = append(os.Environ(), envWrapped+"=1")
-	var cleanup func(*exec.Cmd)
-	switch mode {
-	case "cap":
-		if depth == 1 {
-			release, err := takeSlot(runDir)
-			if err != nil {
-				return 0, err
-			}
-			defer release()
+	capped, scoped := mode == "cap" || mode == "capscope", mode == "scope" || mode == "capscope"
+	if !capped && !scoped {
+		return 0, fmt.Errorf("mode %q is not supervised", mode)
+	}
+	if capped && holdsSlot(depth) {
+		release, err := takeSlot(runDir, defaultCap(mode))
+		if err != nil {
+			return 0, err
 		}
+		defer release()
+	}
+	var cleanup func(*exec.Cmd)
+	if scoped {
+		dir, err := newScope(os.Getenv(envScopeBase), labelOf(task), scopeMemory(sc, task))
+		if err != nil {
+			return 0, err
+		}
+		if err := startInScope(cmd, dir); err != nil {
+			return 0, err
+		}
+		cleanup = func(*exec.Cmd) { killScope(dir) }
+	} else {
 		pgids, err := os.CreateTemp(runDir, "pgids-")
 		if err != nil {
 			return 0, err
@@ -72,21 +88,6 @@ func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, d
 				_ = syscall.Kill(-pg, syscall.SIGKILL)
 			}
 		}
-	case "scope":
-		memory := sc.Envelopes[taskKind(task)]
-		if memory == 0 {
-			memory = 1 << 30
-		}
-		dir, err := newScope(os.Getenv(envScopeBase), labelOf(task), memory)
-		if err != nil {
-			return 0, err
-		}
-		if err := startInScope(cmd, dir); err != nil {
-			return 0, err
-		}
-		cleanup = func(*exec.Cmd) { killScope(dir) }
-	default:
-		return 0, fmt.Errorf("mode %q is not supervised", mode)
 	}
 	if cmd.Process == nil {
 		if err := cmd.Start(); err != nil {
@@ -118,13 +119,34 @@ func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, d
 	}
 }
 
+// holdsSlot reports whether a supervised child at depth takes one of the
+// run's slots: only the lead's children do.
+func holdsSlot(depth int) bool { return depth == 1 }
+
+// defaultCap is the number of slots when MINI_AGENT_CAP does not say.
+func defaultCap(mode string) int {
+	if mode == "capscope" {
+		return 3
+	}
+	return 4
+}
+
+// scopeMemory is the memory.max of a child's cgroup: the scenario's fixed
+// envelope for the task's kind, 1GiB for a kind it has none for.
+func scopeMemory(sc *scenarios.Scenario, task string) int64 {
+	if m := sc.Envelopes[taskKind(task)]; m > 0 {
+		return m
+	}
+	return 1 << 30
+}
+
 // takeSlot waits for one of the run's N child slots and holds it until
-// release. A slot is a lock on a file, so that it is freed when the
-// supervisor dies however it dies.
-func takeSlot(runDir string) (release func(), err error) {
+// release; N is MINI_AGENT_CAP, or def. A slot is a lock on a file, so
+// that it is freed when the supervisor dies however it dies.
+func takeSlot(runDir string, def int) (release func(), err error) {
 	n, _ := strconv.Atoi(os.Getenv(envCap))
 	if n <= 0 {
-		n = 4
+		n = def
 	}
 	dir := filepath.Join(runDir, "slots")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

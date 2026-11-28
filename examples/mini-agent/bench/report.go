@@ -22,7 +22,7 @@ type GroupData struct {
 // and <dir>/<group>/run-N/series.jsonl.
 func LoadResults(dir string) ([]GroupData, error) {
 	var out []GroupData
-	for _, name := range []string{"A", "A2", "A3", "B", "C", "L"} {
+	for _, name := range []string{"A", "A2", "A3", "A4", "B", "C", "L"} {
 		data, err := os.ReadFile(filepath.Join(dir, name, "summary.json"))
 		if os.IsNotExist(err) {
 			continue
@@ -222,12 +222,13 @@ func WriteSeriesParquet(path string, groups []GroupData) error {
 
 // Colours per group, readable on white and distinct without relying on
 // red against green.
-var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
+var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "A4": "#5d6d7e", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
 
 var groupLabel = map[string]string{
 	"A":  "A: without subactl",
 	"A2": "A2: 4 at once, process-group kill",
 	"A3": "A3: a cgroup per worker, no admission",
+	"A4": "A4: a cgroup per worker, 3 at once",
 	"B":  "B: static envelopes",
 	"C":  "C: suggested envelopes that grow",
 	"L":  "L: a model as planner",
@@ -374,6 +375,7 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 			mean(g, func(s Summary) float64 { return s.Makespan }))
 	}
 	b.WriteString(ablation(groups))
+	b.WriteString(versusA4(groups))
 	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it shared | shm files left | completion | work lost | utilisation | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range groups {
 		for _, r := range g.Runs {
@@ -414,12 +416,13 @@ func WriteReport(dir string, groups []GroupData) ([]Verdict, error) {
 
 // ablation sets group B beside the baselines that have part of what it
 // has: A2 a cap on how many run at once and process-group kills, A3 a
-// cgroup per worker with the same fixed envelopes but no admission. It
+// cgroup per worker with the same fixed envelopes but no admission, A4
+// A3's cgroups with a fixed cap on how many run at once. It
 // shows the range over the runs as well as the mean: with five runs a
 // group, the ranges, not a test, say whether a difference is there.
 func ablation(groups []GroupData) string {
 	b := find(groups, "B")
-	if b == nil || (find(groups, "A2") == nil && find(groups, "A3") == nil) {
+	if b == nil || (find(groups, "A2") == nil && find(groups, "A3") == nil && find(groups, "A4") == nil) {
 		return ""
 	}
 	var s strings.Builder
@@ -433,7 +436,7 @@ func ablation(groups []GroupData) string {
 		}
 		return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
 	}
-	for _, name := range []string{"A", "A2", "A3", "B", "C"} {
+	for _, name := range []string{"A", "A2", "A3", "A4", "B", "C"} {
 		g := find(groups, name)
 		if g == nil || len(g.Runs) == 0 {
 			continue
@@ -444,6 +447,37 @@ func ablation(groups []GroupData) string {
 			cell(g, func(r Summary) float64 { return float64(r.OrphansAfter) }, "%.0f"),
 			cell(g, func(r Summary) float64 { return r.MemCurrentAfter }, "%.2f GiB"),
 			cell(g, func(r Summary) float64 { return float64(r.WorkLost) }, "%.0f"))
+	}
+	return s.String()
+}
+
+// versusA4 compares B with A4, the strongest baseline without subactl:
+// the same cgroup per worker with the same envelopes, and a fixed cap on
+// how many run at once where B admits by memory. Means over the runs.
+func versusA4(groups []GroupData) string {
+	b, a4 := find(groups, "B"), find(groups, "A4")
+	if b == nil || a4 == nil || len(b.Runs) == 0 || len(a4.Runs) == 0 {
+		return ""
+	}
+	rows := []struct {
+		name, format string
+		f            func(Summary) float64
+	}{
+		{"packages done", "%.0f%%", func(r Summary) float64 { return 100 * r.Completion }},
+		{"chamber cap hits", "%.0f", func(r Summary) float64 { return float64(r.HostOOM) }},
+		{"processes left", "%.1f", func(r Summary) float64 { return float64(r.OrphansAfter) }},
+		{"memory left in the cgroup", "%.2f GiB", func(r Summary) float64 { return r.MemCurrentAfter }},
+		{"of it shared memory", "%.2f GiB", func(r Summary) float64 { return r.ShmemAfter }},
+		{"files left in /dev/shm and /tmp", "%.2f GiB", func(r Summary) float64 { return r.ShmFilesAfter }},
+		{"safety-net kills", "%.1f", func(r Summary) float64 { return float64(r.SafetyNet) }},
+	}
+	var s strings.Builder
+	s.WriteString("\n## B relative to A4\n\n")
+	fmt.Fprintf(&s, "Means over %d runs of A4 and %d of B.\n\n| | A4 | B | B − A4 |\n| --- | --- | --- | --- |\n", len(a4.Runs), len(b.Runs))
+	for _, r := range rows {
+		x, y := mean(a4, r.f), mean(b, r.f)
+		delta := strings.Replace(r.format, "%", "%+", 1)
+		fmt.Fprintf(&s, "| %s | "+r.format+" | "+r.format+" | "+delta+" |\n", r.name, x, y, y-x)
 	}
 	return s.String()
 }

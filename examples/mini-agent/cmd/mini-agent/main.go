@@ -76,7 +76,7 @@ func envOr(key, def string) string {
 func run() int {
 	task := flag.String("task", "", "task for a child agent, e.g. upgrade:dialog (empty for the lead)")
 	scenarioPath := flag.String("scenario", os.Getenv(envScenario), "scenario file for the scripted brain")
-	mode := flag.String("mode", envOr(envMode, "with"), "\"with\" runs under subactl; \"without\" starts children as plain processes; \"cap\" and \"scope\" are the baselines between (see supervise.go)")
+	mode := flag.String("mode", envOr(envMode, "with"), "\"with\" runs under subactl; \"without\" starts children as plain processes; \"cap\", \"scope\" and \"capscope\" are the baselines between (see supervise.go)")
 	runDir := flag.String("run-dir", os.Getenv(envRun), "run directory (default: a new temporary directory)")
 	brainName := flag.String("brain", envOr(envBrain, "scripted"), "scripted or real")
 	providerName := flag.String("provider", envOr(envProvider, "anthropic"), "endpoint of the real brain: anthropic, deepseek or zai")
@@ -92,9 +92,9 @@ func run() int {
 	}
 
 	switch *mode {
-	case "with", "without", "cap", "scope":
+	case "with", "without", "cap", "scope", "capscope":
 	default:
-		return fail(exitUsage, "unknown mode %q: want with, without, cap or scope", *mode)
+		return fail(exitUsage, "unknown mode %q: want with, without, cap, scope or capscope", *mode)
 	}
 	real := *brainName == "real"
 	if !real && *brainName != "scripted" {
@@ -167,7 +167,7 @@ func run() int {
 		}
 		return code
 	}
-	if (*mode == "cap" || *mode == "scope") && *task != "" && os.Getenv(envWrapped) == "" {
+	if (*mode == "cap" || *mode == "scope" || *mode == "capscope") && *task != "" && os.Getenv(envWrapped) == "" {
 		code, err := supervise(*mode, sc, self, *task, *runDir, depth)
 		if err != nil {
 			return fail(exitFailed, "%v", err)
