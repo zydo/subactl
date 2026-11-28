@@ -47,6 +47,7 @@ type model struct {
 
 type modelLease struct {
 	ls   api.Lease
+	task string
 	done chan api.Termination
 }
 
@@ -137,6 +138,28 @@ func (m *model) publish(e api.Event) {
 	}
 }
 
+// grow raises a child's limit in the ledger, as --grow-to does on
+// NEAR_LIMIT, and says so on the event stream as subactld does.
+func (m *model) grow(id api.LeaseID, to int64) {
+	ls, err := m.led.Resize(id, api.EnvelopePatch{Memory: &to}, 0)
+	if err != nil {
+		panic(err)
+	}
+	m.publish(api.Event{Type: "RESIZED", Lease: id, Data: map[string]any{"memory": float64(ls.Envelope.Memory)}})
+}
+
+// leaseOf is the lease of a task's latest attempt.
+func (m *model) leaseOf(task string) api.LeaseID {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for id, l := range m.leases {
+		if l.task == task {
+			return id
+		}
+	}
+	return ""
+}
+
 // dropStreams ends every event stream now open, as a daemon restart would.
 func (m *model) dropStreams() {
 	m.mu.Lock()
@@ -201,6 +224,7 @@ func (m *model) Spawn(_ context.Context, id api.LeaseID, req api.SpawnRequest) (
 	m.mu.Lock()
 	l := m.leases[id]
 	task := req.Argv[len(req.Argv)-1]
+	l.task = task
 	m.tries[task]++
 	attempt := m.tries[task]
 	m.starts = append(m.starts, modelStart{task: task, at: time.Now(), memory: l.ls.Envelope.Memory})
@@ -491,7 +515,7 @@ func TestDispatchHeadWait(t *testing.T) {
 		if big.Error == nil || big.Error.Code != "unschedulable" {
 			t.Fatalf("big: %+v, want unschedulable", big)
 		}
-		for _, want := range []string{"6GiB", "1m0s", "an envelope of 10GiB", "0B kept for itself", "6GiB of it by other leases"} {
+		for _, want := range []string{"6GiB would not fit for 1m0s", "an envelope of 10GiB", "0B kept for itself", "6GiB other leases'"} {
 			if !strings.Contains(big.Error.Message, want) {
 				t.Errorf("the error %q does not say %q", big.Error.Message, want)
 			}
@@ -567,4 +591,58 @@ func TestDispatchSuggestionFails(t *testing.T) {
 			})
 		})
 	}
+}
+
+// A head that would fit once dispatch's own children end is not given up,
+// however long they take: only time blocked by other leases counts.
+func TestDispatchHeadWaitsForOwnChildren(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newModel(10 * gb)
+		m.run = func(task string, _ int, _ api.Lease) (time.Duration, api.Termination) {
+			return 15 * time.Minute, api.Termination{Code: api.CodeCompleted}
+		}
+		d := modelDispatcher(t, m, gb, 0)
+		d.headWait = time.Minute
+		tasks := append(numbered("small", 4), "big")
+		jobs := make([]*job, len(tasks))
+		for i, task := range tasks {
+			jobs[i] = &job{idx: i, task: task, label: task, memory: gb, result: taskResult{Task: task}}
+		}
+		jobs[4].memory = 7 * gb // 10G - 4 x 1G of ours: fits once they end
+		began := time.Now()
+		results := d.runJobs(t.Context(), jobs)
+		if r := results[4]; !r.ok() {
+			t.Fatalf("big: %+v, want it run once the small ones ended", r)
+		}
+		if s := m.startsOf("big"); len(s) != 1 || s[0].at.Sub(began) < 15*time.Minute || s[0].at.Sub(began) > 15*time.Minute+2*time.Second {
+			t.Errorf("big started at %v, want at about 15m when the small ones end", s)
+		}
+	})
+}
+
+// held follows our children's growth: after one of ours grows by
+// --grow-to, the unschedulable message counts the growth as ours.
+func TestDispatchHeldFollowsGrowth(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newModel(10 * gb)
+		m.hold(6*gb, time.Hour)
+		m.run = func(task string, _ int, _ api.Lease) (time.Duration, api.Termination) {
+			return 30 * time.Minute, api.Termination{Code: api.CodeCompleted}
+		}
+		d := modelDispatcher(t, m, gb, 0)
+		d.headWait = time.Minute
+		jobs := []*job{
+			{idx: 0, task: "grower", label: "grower", memory: gb, result: taskResult{Task: "grower"}},
+			{idx: 1, task: "big", label: "big", memory: 5 * gb, result: taskResult{Task: "big"}},
+		}
+		time.AfterFunc(10*time.Second, func() { m.grow(m.leaseOf("grower"), 2*gb) })
+		results := d.runJobs(t.Context(), jobs)
+		big := results[1]
+		if big.Error == nil || big.Error.Code != "unschedulable" {
+			t.Fatalf("big: %+v, want unschedulable", big)
+		}
+		if want := "its children hold 8GiB, 2GiB of it this dispatch's and 6GiB other leases'"; !strings.Contains(big.Error.Message, want) {
+			t.Errorf("the error %q does not say %q", big.Error.Message, want)
+		}
+	})
 }

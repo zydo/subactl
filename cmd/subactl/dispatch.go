@@ -99,7 +99,7 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	wall := fs.Duration("wall", 0, "wall-time limit of each child, e.g. 30m (0 is unlimited)")
 	maxN := fs.Int("max", 0, "at most this many children at once (0: as many as memory allows)")
 	backfill := fs.Int("backfill", 4, "tasks are started in input order; when the next one does not fit, start at most this many later ones past it, then wait for it")
-	headWait := fs.Duration("head-wait", 10*time.Minute, "end the next task as unschedulable when it has found no room for this long, and go on with the rest (0 waits forever)")
+	headWait := fs.Duration("head-wait", 10*time.Minute, "end the next task as unschedulable when it has not fitted for this long, counting only the time it would not fit even if this dispatch's own children ended, and go on with the rest (0 waits forever)")
 	retries := fs.Int("retries", 1, "times to retry a task that ended 413 (with more memory) or 503 (at the same size)")
 	outDir := fs.String("out", "", "directory for one TASK.json per task (default: $SUBACTL_SCRATCH/results)")
 	parent := fs.String("parent", "", "lease to start the children under (default: your own)")
@@ -287,6 +287,13 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 				case "TERMINATED", "RESIZED":
 					oursMu.Lock()
 					_, own := ours[e.Lease]
+					if own && e.Type == "RESIZED" {
+						// One of ours grew or shrank: what it holds changes,
+						// but its own end still comes from its attempt.
+						if m, ok := e.Data["memory"].(float64); ok && m > 0 {
+							ours[e.Lease] = int64(m)
+						}
+					}
 					oursMu.Unlock()
 					if !own {
 						signal()
@@ -462,16 +469,23 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 		}
 		return !host.CapacityShrunk && !host.BelowReserve
 	}
-	var suggestion int64 // asked at most once per pass
+	// The parent's room and the suggestion, asked at most once per pass.
+	var av *api.Available
 	asked := false
-	suggest := func() int64 {
+	room := func() *api.Available {
 		if !asked {
 			asked = true
-			if av, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
-				suggestion = av.Suggest[d.kind].Memory
+			if a, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
+				av = &a
 			}
 		}
-		return suggestion
+		return av
+	}
+	suggest := func() int64 {
+		if r := room(); r != nil {
+			return r.Suggest[d.kind].Memory
+		}
+		return 0
 	}
 	for i := 0; i < len(queue); {
 		a.setHead(queue[0].idx)
@@ -528,18 +542,28 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 			refused = j.size
 			if ae.Reason == api.ReasonCapacityShrunk {
 				refused = 0 // nothing is admitted while it lasts; it passes
-			} else if i == 0 {
-				// The head found no room. Siblings outside dispatch may
-				// hold it for good: after --head-wait it is given up.
-				if a.since.IsZero() {
-					a.since = time.Now()
-				} else if until, ok := a.deadline(); ok && !time.Now().Before(until) {
-					j.attempts++
-					j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, a.unschedulable(ctx, j, held)
-					queue = slices.Delete(queue, 0, 1)
-					finish(j)
-					refused = int64(math.MaxInt64) // the next head is asked for afresh
-					continue
+			} else if i == 0 && d.headWait > 0 {
+				// The head found no room. If it would fit once this
+				// dispatch's own children end, they will free it: no
+				// waiting counts. If it would not, leases outside dispatch
+				// hold the room, maybe for good: after --head-wait of that
+				// it is given up.
+				if r := room(); r != nil {
+					others := max(0, r.MemoryAllocated-held)
+					if j.size > r.MemoryLimit-r.MemorySelf-others {
+						if a.since.IsZero() {
+							a.since = time.Now()
+						} else if until, _ := a.deadline(); !time.Now().Before(until) {
+							j.attempts++
+							j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, a.unschedulable(j, *r, held)
+							queue = slices.Delete(queue, 0, 1)
+							finish(j)
+							refused = int64(math.MaxInt64) // the next head is asked for afresh
+							continue
+						}
+					} else {
+						a.since = time.Time{}
+					}
 				}
 			}
 			i++
@@ -565,15 +589,12 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 
 // unschedulable is the error of a head given up after --head-wait: its
 // size against what the parent has and who holds it.
-func (a *admission) unschedulable(ctx context.Context, j *job, held int64) *api.Error {
-	d := a.d
-	msg := fmt.Sprintf("found no room for %s in %v", api.FormatBytes(j.size), d.headWait)
-	if av, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
-		msg += fmt.Sprintf(": %s has an envelope of %s with %s kept for itself; its children hold %s, %s of it by other leases than this dispatch's",
-			av.Lease, api.FormatBytes(av.MemoryLimit), api.FormatBytes(av.MemorySelf),
-			api.FormatBytes(av.MemoryAllocated), api.FormatBytes(max(0, av.MemoryAllocated-held)))
-	}
-	return &api.Error{Code: "unschedulable", Message: msg + " (--head-wait)"}
+func (a *admission) unschedulable(j *job, av api.Available, held int64) *api.Error {
+	return &api.Error{Code: "unschedulable", Message: fmt.Sprintf(
+		"%s would not fit for %v even once this dispatch's children ended: %s has an envelope of %s with %s kept for itself; "+
+			"its children hold %s, %s of it this dispatch's and %s other leases' (--head-wait)",
+		api.FormatBytes(j.size), a.d.headWait, av.Lease, api.FormatBytes(av.MemoryLimit), api.FormatBytes(av.MemorySelf),
+		api.FormatBytes(av.MemoryAllocated), api.FormatBytes(min(held, av.MemoryAllocated)), api.FormatBytes(max(0, av.MemoryAllocated-held)))}
 }
 
 // never reports, the first time a task is refused for its parent's
