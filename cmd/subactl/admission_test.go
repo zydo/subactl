@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"math/rand/v2"
@@ -13,24 +14,31 @@ import (
 	"time"
 
 	"github.com/zydo/subactl/api"
+	"github.com/zydo/subactl/internal/ledger"
 )
 
 const gb = int64(1) << 30
 
-// model is subactld as dispatch sees it, for tests in a synctest bubble:
-// a parent with a fixed budget that never oversells, children that run
-// for a fixed time, and counts of every request. Memory held by anything
-// else, a sibling or the outside world, is taken with hold.
+// model is subactld as dispatch sees it, for tests in a synctest bubble.
+// Admission is the daemon's own ledger: the parent is a lead lease in it,
+// every Acquire, refusal and release goes through it. Only what is not the
+// ledger's is simulated: time, how long a child runs and how it ends, the
+// event stream, the suggestion, and the safety net's below-reserve state.
 type model struct {
+	led    *ledger.Ledger
+	parent api.LeaseID
+
 	mu       sync.Mutex
-	budget   int64
-	used     int64
 	next     int
 	leases   map[api.LeaseID]*modelLease
-	shrunk   bool // the host is below the reserve line
+	below    bool // the host is below the reserve line
 	subs     []chan api.Event
 	acquires []time.Time
 	avails   int
+	// availFails is how many Available calls fail before they succeed,
+	// and suggestion what a successful one suggests.
+	availFails int
+	suggestion int64
 	// run says how long a task's attempt runs and how it ends.
 	run    func(task string, attempt int, l api.Lease) (time.Duration, api.Termination)
 	starts []modelStart
@@ -39,9 +47,7 @@ type model struct {
 
 type modelLease struct {
 	ls   api.Lease
-	task string
 	done chan api.Termination
-	term *api.Termination
 }
 
 type modelStart struct {
@@ -50,29 +56,72 @@ type modelStart struct {
 	memory int64
 }
 
+// newModel is a host of 64G with one running lead of the given budget,
+// the parent dispatch starts its children under.
 func newModel(budget int64) *model {
-	return &model{budget: budget, leases: map[api.LeaseID]*modelLease{}, tries: map[string]int{},
+	m := &model{led: ledger.New(64 * gb), parent: "ls_parent", leases: map[api.LeaseID]*modelLease{},
+		tries: map[string]int{}, suggestion: 2 * gb,
 		run: func(string, int, api.Lease) (time.Duration, api.Termination) {
 			return 5 * time.Second, api.Termination{Code: api.CodeCompleted}
 		}}
+	if _, err := m.led.Acquire(ledger.Params{ID: m.parent, Kind: "lead", Envelope: api.Envelope{Memory: budget}}); err != nil {
+		panic(err)
+	}
+	if err := m.led.Running(m.parent); err != nil {
+		panic(err)
+	}
+	return m
 }
 
-// hold takes mem of the budget now and gives it back after d.
-func (m *model) hold(mem int64, d time.Duration) {
+// admit takes a child lease of the parent from the ledger.
+func (m *model) admit(kind string, env api.Envelope) (api.Lease, error) {
 	m.mu.Lock()
-	m.used += mem
+	m.next++
+	id := api.LeaseID(fmt.Sprintf("ls_%d", m.next))
 	m.mu.Unlock()
+	ls, err := m.led.Acquire(ledger.Params{ID: id, Parent: m.parent, Kind: kind, Envelope: env})
+	if err != nil {
+		var rej *ledger.Rejection
+		if errors.As(err, &rej) {
+			return api.Lease{}, &api.Error{Code: api.ErrRejected, Reason: rej.Reason, Message: rej.Message}
+		}
+		return api.Lease{}, err
+	}
+	if err := m.led.Running(id); err != nil {
+		return api.Lease{}, err
+	}
+	return ls, nil
+}
+
+// release ends a lease in the ledger.
+func (m *model) release(id api.LeaseID, term api.Termination) {
+	m.led.BeginReap(id, term.Code)
+	_ = m.led.Finish(id, term)
+}
+
+// hold starts a sibling of dispatch's children, outside dispatch, with mem
+// for d.
+func (m *model) hold(mem int64, d time.Duration) {
+	ls, err := m.admit("sibling", api.Envelope{Memory: mem})
+	if err != nil {
+		panic(err)
+	}
 	time.AfterFunc(d, func() {
-		m.mu.Lock()
-		m.used -= mem
-		m.mu.Unlock()
-		m.publish(api.Event{Type: "TERMINATED"})
+		m.release(ls.ID, api.Termination{Code: api.CodeCompleted})
+		m.publish(api.Event{Type: "TERMINATED", Lease: ls.ID})
 	})
 }
 
-func (m *model) setShrunk(v bool) {
+// shrink makes the host short: the ledger's capacity falls below what is
+// allocated (capacity_shrunk), and memory is below the reserve line.
+func (m *model) shrink(v bool) {
+	if v {
+		m.led.SetEffectiveCapacity(1)
+	} else {
+		m.led.SetEffectiveCapacity(64 * gb)
+	}
 	m.mu.Lock()
-	m.shrunk = v
+	m.below = v
 	m.mu.Unlock()
 }
 
@@ -88,45 +137,70 @@ func (m *model) publish(e api.Event) {
 	}
 }
 
+// dropStreams ends every event stream now open, as a daemon restart would.
+func (m *model) dropStreams() {
+	m.mu.Lock()
+	subs := m.subs
+	m.subs = nil
+	m.mu.Unlock()
+	for _, c := range subs {
+		close(c)
+	}
+}
+
 func (m *model) Acquire(_ context.Context, req api.AcquireRequest) (api.Lease, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.acquires = append(m.acquires, time.Now())
-	if m.shrunk {
-		return api.Lease{}, &api.Error{Code: api.ErrRejected, Reason: api.ReasonCapacityShrunk, Message: "shrunk"}
+	m.mu.Unlock()
+	ls, err := m.admit(req.Kind, req.Envelope)
+	if err != nil {
+		return ls, err
 	}
-	if req.Envelope.Memory > m.budget-m.used {
-		return api.Lease{}, &api.Error{Code: api.ErrRejected, Reason: api.ReasonParentBudget, Message: "no room"}
-	}
-	m.used += req.Envelope.Memory
-	m.next++
-	ls := api.Lease{ID: api.LeaseID(fmt.Sprintf("ls_%d", m.next)), Envelope: req.Envelope}
+	m.mu.Lock()
 	m.leases[ls.ID] = &modelLease{ls: ls, done: make(chan api.Termination, 1)}
+	m.mu.Unlock()
 	return ls, nil
 }
 
-func (m *model) Available(context.Context, api.LeaseID, ...string) (api.Available, error) {
+func (m *model) Available(_ context.Context, id api.LeaseID, _ ...string) (api.Available, error) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.avails++
-	return api.Available{Suggest: map[string]api.Suggestion{"worker": {Memory: 2 * gb}}}, nil
+	fail := m.availFails > 0
+	if fail {
+		m.availFails--
+	}
+	suggestion := m.suggestion
+	m.mu.Unlock()
+	if fail {
+		return api.Available{}, errors.New("subactld is not answering")
+	}
+	if id == api.Self {
+		id = m.parent
+	}
+	av, _ := m.led.Available(id)
+	av.Suggest = map[string]api.Suggestion{"worker": {Memory: suggestion}}
+	return av, nil
 }
 
-func (m *model) Lease(context.Context, api.LeaseID) (api.Lease, error) {
-	return api.Lease{ID: "ls_parent", Envelope: api.Envelope{Memory: m.budget}}, nil
+func (m *model) Lease(_ context.Context, id api.LeaseID) (api.Lease, error) {
+	if id == api.Self {
+		id = m.parent
+	}
+	ls, _ := m.led.Get(id)
+	return ls, nil
 }
 
 func (m *model) Host(context.Context) (api.Host, error) {
+	eff, alloc, shrunk := m.led.Totals()
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return api.Host{BelowReserve: m.shrunk}, nil
+	return api.Host{EffectiveCapacity: eff, Allocated: alloc, CapacityShrunk: shrunk, BelowReserve: m.below}, nil
 }
 
 func (m *model) Spawn(_ context.Context, id api.LeaseID, req api.SpawnRequest) (api.SpawnResponse, error) {
 	m.mu.Lock()
 	l := m.leases[id]
 	task := req.Argv[len(req.Argv)-1]
-	l.task = task
 	m.tries[task]++
 	attempt := m.tries[task]
 	m.starts = append(m.starts, modelStart{task: task, at: time.Now(), memory: l.ls.Envelope.Memory})
@@ -136,16 +210,19 @@ func (m *model) Spawn(_ context.Context, id api.LeaseID, req api.SpawnRequest) (
 	return api.SpawnResponse{}, nil
 }
 
+// end ends a child of dispatch, once.
 func (m *model) end(id api.LeaseID, term api.Termination) {
-	m.mu.Lock()
-	l := m.leases[id]
-	if l.term != nil {
-		m.mu.Unlock()
+	if ls, ok := m.led.Get(id); !ok || ls.State == api.StateReaped {
 		return
 	}
-	term.Lease, term.Limit = id, l.ls.Envelope.Memory
-	l.term = &term
-	m.used -= l.ls.Envelope.Memory
+	term.Lease = id
+	if term.Limit == 0 {
+		ls, _ := m.led.Get(id)
+		term.Limit = ls.Envelope.Memory
+	}
+	m.release(id, term)
+	m.mu.Lock()
+	l := m.leases[id]
 	m.mu.Unlock()
 	l.done <- term
 	m.publish(api.Event{Type: "TERMINATED", Lease: id})
@@ -175,7 +252,10 @@ func (m *model) Events(ctx context.Context, fn func(api.Event) error) error {
 	m.mu.Unlock()
 	for {
 		select {
-		case e := <-c:
+		case e, ok := <-c:
+			if !ok {
+				return errors.New("the event stream ended")
+			}
 			if err := fn(e); err != nil {
 				return err
 			}
@@ -329,8 +409,8 @@ func TestDispatchWaitsOutTheSafetyNet(t *testing.T) {
 		m := newModel(4 * gb)
 		m.run = func(task string, attempt int, l api.Lease) (time.Duration, api.Termination) {
 			if attempt == 1 {
-				time.AfterFunc(2*time.Second, func() { m.setShrunk(true) })
-				time.AfterFunc(40*time.Second, func() { m.setShrunk(false) })
+				time.AfterFunc(time.Second, func() { m.shrink(true) }) // short before the net acts, as in subactld
+				time.AfterFunc(40*time.Second, func() { m.shrink(false) })
 				return 2 * time.Second, api.Termination{Code: api.CodeSafetyNet}
 			}
 			return 5 * time.Second, api.Termination{Code: api.CodeCompleted}
