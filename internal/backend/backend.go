@@ -74,9 +74,12 @@ type TTYProc interface {
 type CapacityGuard interface {
 	// SetGuard sets the limit; zero or less removes it.
 	SetGuard(ctx context.Context, limit int64) error
-	// GuardHits counts the times the guard was reached and the kernel had
-	// to end a lease for it.
-	GuardHits() int64
+	// GroupKilled reports whether the kernel ended g's own processes
+	// together, as a group, for want of memory. Once the limits of g and
+	// of its ancestors are ruled out, that was the guard, or the machine
+	// itself. It is asked per lease, so that a hit is put down to the
+	// lease the kernel chose and to no other.
+	GroupKilled(ctx context.Context, g ACGroup) bool
 }
 
 // ProcLister is implemented by backends that can list the processes of an

@@ -671,3 +671,65 @@ func TestWallAndOutputLimits(t *testing.T) {
 		m.Kill(ctx, operator, quiet)
 	})
 }
+
+// guarded wraps the fake backend with a capacity guard the test controls:
+// it records which leases the kernel ended as a group.
+type guarded struct {
+	*backend.Fake
+	mu     sync.Mutex
+	limit  int64
+	killed map[api.LeaseID]bool
+}
+
+func (g *guarded) SetGuard(_ context.Context, limit int64) error {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.limit = limit
+	return nil
+}
+
+func (g *guarded) GroupKilled(_ context.Context, a backend.ACGroup) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	return g.killed[a.Ref().Lease]
+}
+
+// A lease the capacity guard ended is 503, and a lease that crashed at
+// the same moment is 520, whichever exit is handled first: the guard's
+// hit belongs to the lease the kernel killed, not to the first lease that
+// happens to end by a signal.
+func TestGuardHitAttribution(t *testing.T) {
+	g := &guarded{Fake: backend.NewFake(), killed: map[api.LeaseID]bool{}}
+	mctx, cancel := context.WithCancel(ctx)
+	t.Cleanup(cancel)
+	m, err := NewManager(mctx, Config{Backend: g, Capacity: 32 * gib})
+	if err != nil {
+		t.Fatal(err)
+	}
+	lead := start(t, m, operator, "", 16*gib)
+	z := start(t, m, node(lead), "", 4*gib)
+	w := start(t, m, node(lead), "", 4*gib)
+
+	// The guard is hit and z is chosen; before z's exit is handled, w
+	// crashes and its exit is handled first.
+	g.mu.Lock()
+	g.killed[z] = true
+	g.mu.Unlock()
+	g.Exit(w, backend.ExitStatus{Signal: 11})
+	if term := wait(t, m, w); term.Code != api.CodeExternalAbort {
+		t.Fatalf("w, which crashed: %d %s %+v", term.Code, term.Name, term.Evidence)
+	}
+	g.Exit(z, backend.ExitStatus{Signal: 9})
+	if term := wait(t, m, z); term.Code != api.CodeSafetyNet || term.Evidence["detected_by"] != "kernel" {
+		t.Fatalf("z, which the guard ended: %d %s %+v", term.Code, term.Name, term.Evidence)
+	}
+	if ls, _ := m.Get(ctx, operator, lead); ls.State != api.StateRunning {
+		t.Fatalf("the lead was affected: %+v", ls)
+	}
+	// A lease killed from outside, with no hit of the guard, is 520.
+	v := start(t, m, node(lead), "", 4*gib)
+	g.Exit(v, backend.ExitStatus{Signal: 9})
+	if term := wait(t, m, v); term.Code != api.CodeExternalAbort {
+		t.Fatalf("v, killed from outside: %d %s", term.Code, term.Name)
+	}
+}

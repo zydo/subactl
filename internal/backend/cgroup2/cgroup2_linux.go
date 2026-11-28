@@ -526,18 +526,21 @@ func (b *Backend) Sample(_ context.Context, g backend.ACGroup) (api.Usage, error
 // at the cgroup whose limit was hit. "oom_group_kill" is no measure of
 // that: it counts at the group that was killed, which is a lease even when
 // the limit hit was its parent's or the capacity guard's.
-func ownOOMs(dir string) int64 {
+func ownOOMs(dir string) int64 { return localEvent(dir, "oom") }
+
+// localEvent reads one counter of a cgroup's memory.events.local.
+func localEvent(dir, name string) int64 {
 	data, err := os.ReadFile(filepath.Join(dir, "memory.events.local"))
 	if err != nil {
 		return 0
 	}
-	vals := map[string]int64{}
-	for _, line := range strings.Split(string(data), "\n") {
-		if k, v, ok := strings.Cut(line, " "); ok {
-			vals[k], _ = strconv.ParseInt(v, 10, 64)
+	for line := range strings.SplitSeq(string(data), "\n") {
+		if k, v, ok := strings.Cut(line, " "); ok && k == name {
+			n, _ := strconv.ParseInt(v, 10, 64)
+			return n
 		}
 	}
-	return vals["oom"]
+	return 0
 }
 
 // RemoveScratch deletes a lease's scratch directory.
@@ -861,5 +864,19 @@ func (b *Backend) SetGuard(_ context.Context, limit int64) error {
 	return write(filepath.Join(b.cfg.Base, "memory.max"), v)
 }
 
-// GuardHits is how often the base cgroup's limit was reached.
-func (b *Backend) GuardHits() int64 { return ownOOMs(b.cfg.Base) }
+// GroupKilled reports whether the OOM killer ended the lease's own
+// processes: "oom_kill" in the memory.events.local of its _self leaf,
+// where they live. It counts every process the kernel killed there,
+// whichever limit was hit, and a group kill (memory.oom.group is set on
+// the leaf) counts each member; a crash or a kill from outside does not
+// count. So it names the lease the kernel chose, where a counter on the
+// base cgroup would name whichever lease happened to be looked at first.
+// "oom_kill" is there on every supported kernel; "oom_group_kill" only
+// from Linux 5.17.
+func (b *Backend) GroupKilled(_ context.Context, g backend.ACGroup) bool {
+	dir, err := b.dir(g)
+	if err != nil {
+		return false
+	}
+	return localEvent(filepath.Join(dir, selfLeaf), "oom_kill") > 0
+}
