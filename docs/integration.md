@@ -106,14 +106,22 @@ a tmux server, the docker daemon. That process runs outside every lease,
 so subactl does not count it, and to subactl it is an operator. It can
 then end or resize the agent's siblings, and every lead of the same user.
 If that user is in `subactl-admin`, it can do this to every lead on the
-machine. Agents also keep the supplementary groups of the user they run
-as. If that user is in `docker`, the agent has root-equivalent access
-through the docker socket, whatever its lease says.
+machine: an operator's rights come from its uid, not from the groups of
+its process.
+
+On Linux an agent runs with its user's primary group and the group of
+subactld's socket, and with none of its user's other groups. A user in
+`docker` therefore does not hand its agents root-equivalent access
+through the docker socket. A group an agent does need is allowed with
+`subactld --agent-groups NAME,...`; `subactl-admin` never is. A process
+that another service starts for the agent gets that service's groups,
+though, and those are usually all of the user's.
 
 So, for agents you do not trust:
 
 - run them as a dedicated user that is in `subactl` and in nothing else,
-  `subactl-admin` and `docker` included;
+  `subactl-admin` and `docker` included, so that an escaped process gains
+  nothing either;
 - do not give them a way to reach a per-user service manager, a tmux
   server or a container runtime;
 - remember that subactl does not sandbox files or the network.

@@ -82,6 +82,7 @@ func run() error {
 	cgroupBase := flag.String("cgroup", defaultCgroupBase(), "cgroup under which every lease lives (cgroup2 backend)")
 	socketGroup := flag.String("socket-group", "subactl", "group that may connect to the socket")
 	capacityCgroup := flag.String("capacity-cgroup", "", "treat this cgroup's memory.max and usage as the machine, for a daemon inside a capped cgroup")
+	agentGroupsFlag := flag.String("agent-groups", "", "comma-separated groups an agent keeps, if its user is in them, besides its primary group and the socket group; every other group of its user is dropped")
 	stateDir := flag.String("state", envOr("SUBACTL_STATE", "/var/lib/subactl"), "state directory: scratch directories and, later, the audit log")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
@@ -96,7 +97,11 @@ func run() error {
 		if err != nil {
 			return err
 		}
-		be, err = cgroup2.New(cgroup2.Config{Base: *cgroupBase, StateDir: *stateDir, Socket: *socket, Shim: self})
+		groups, err := agentGroups(*socketGroup, *agentGroupsFlag)
+		if err != nil {
+			return err
+		}
+		be, err = cgroup2.New(cgroup2.Config{Base: *cgroupBase, StateDir: *stateDir, Socket: *socket, Shim: self, AgentGroups: groups})
 		if err != nil {
 			return err
 		}
@@ -230,4 +235,31 @@ func run() error {
 		return srv.Close()
 	}
 	return nil
+}
+
+// agentGroups resolves the groups agents may keep: the socket's group,
+// so that they can reach the daemon, and those named in list. The admin
+// group is refused: no agent needs it.
+func agentGroups(socketGroup, list string) ([]int, error) {
+	var out []int
+	if g, err := user.LookupGroup(socketGroup); err == nil {
+		gid, _ := strconv.Atoi(g.Gid)
+		out = append(out, gid)
+	}
+	for name := range strings.SplitSeq(list, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if name == daemon.AdminGroup {
+			return nil, fmt.Errorf("--agent-groups: agents never get %s", daemon.AdminGroup)
+		}
+		g, err := user.LookupGroup(name)
+		if err != nil {
+			return nil, fmt.Errorf("--agent-groups: %w", err)
+		}
+		gid, _ := strconv.Atoi(g.Gid)
+		out = append(out, gid)
+	}
+	return out, nil
 }

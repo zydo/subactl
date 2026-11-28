@@ -64,11 +64,13 @@ fi
 
 在 Linux 上，subactl 按 cgroup 归属识别调用者。lease 内的进程以该 lease 的身份行事，并且只能作用于自己的子树。其他任何进程都是 **operator**，按 uid 授权：可以操作该 uid 的每一个 lead；`subactl-admin` 的成员可以操作每一个 lead。
 
-离开自己 lease 的进程会被捕获（451）。但由另一个服务替 agent 启动的进程不在此列：`systemd-run --user`、tmux server、docker daemon。这样的进程运行在所有 lease 之外，subactl 不计算它，而且在 subactl 看来它是 operator：它可以结束或调整 agent 的兄弟节点，以及同一用户的每一个 lead。如果该用户在 `subactl-admin` 组里，它可以对机器上的每一个 lead 这样做。agent 还会继承所运行用户的附加组：如果该用户在 `docker` 组里，agent 就能通过 docker socket 获得等同 root 的权限，不管它的 lease 怎么写。
+离开自己 lease 的进程会被捕获（451）。但由另一个服务替 agent 启动的进程不在此列：`systemd-run --user`、tmux server、docker daemon。这样的进程运行在所有 lease 之外，subactl 不计算它，而且在 subactl 看来它是 operator：它可以结束或调整 agent 的兄弟节点，以及同一用户的每一个 lead。如果该用户在 `subactl-admin` 组里，它可以对机器上的每一个 lead 这样做：operator 的权限来自它的 uid，而不是它进程的组。
+
+在 Linux 上，agent 只带着所运行用户的主组和 subactld socket 的组运行，不带该用户的其他任何组。因此，即使用户在 `docker` 组里，它的 agent 也不能通过 docker socket 获得等同 root 的权限。agent 确实需要的组用 `subactld --agent-groups NAME,...` 放行；`subactl-admin` 永远不会被放行。但由另一个服务替 agent 启动的进程会带上那个服务的组，而那通常是该用户的全部组。
 
 所以，对于你不信任的 agent：
 
-- 用一个专门的用户运行它们，这个用户只在 `subactl` 组里，不在任何其他组里，包括 `subactl-admin` 和 `docker`；
+- 用一个专门的用户运行它们，这个用户只在 `subactl` 组里，不在任何其他组里，包括 `subactl-admin` 和 `docker`，这样逃逸出去的进程也得不到什么；
 - 不要让它们能接触到每用户的服务管理器、tmux server 或容器运行时；
 - 记住 subactl 不隔离文件和网络。
 

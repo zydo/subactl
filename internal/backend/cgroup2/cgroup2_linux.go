@@ -61,6 +61,10 @@ type Config struct {
 	// Shim is the binary re-executed as the pre-exec shim; normally the
 	// daemon itself.
 	Shim string
+	// AgentGroups are the supplementary groups an agent keeps besides its
+	// primary group, when its user is in them: normally the socket's
+	// group. Its user's other groups are dropped.
+	AgentGroups []int
 }
 
 // Backend implements backend.Backend on cgroup v2.
@@ -398,13 +402,14 @@ func (b *Backend) Spawn(_ context.Context, g backend.ACGroup, c backend.Cmd) (ba
 	}
 	defer leaf.Close()
 
-	// The agent keeps its user's supplementary groups: among them is the
-	// group that may reach the daemon's socket, without which it could not
-	// start child agents.
-	groups := strconv.Itoa(gid)
-	if ids, err := u.GroupIds(); err == nil && len(ids) > 0 {
-		groups = strings.Join(ids, ",")
+	// Of its user's supplementary groups the agent keeps only the allowed
+	// ones (see agentGroups).
+	ids, _ := u.GroupIds()
+	var gids []string
+	for _, g := range agentGroups(gid, ids, b.cfg.AgentGroups) {
+		gids = append(gids, strconv.Itoa(g))
 	}
+	groups := strings.Join(gids, ",")
 	args := append([]string{ShimArg, strconv.Itoa(c.UID), strconv.Itoa(gid), groups, strconv.Itoa(agentOOMScoreAdj), "--"}, c.Argv...)
 	cmd := exec.Command(b.cfg.Shim, args...)
 	cmd.Dir = c.Dir

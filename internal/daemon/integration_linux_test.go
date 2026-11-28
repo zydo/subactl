@@ -1443,3 +1443,31 @@ func TestIntegrationSpawnFailureLeaksNoFD(t *testing.T) {
 		_ = e.be.Destroy(ctx, g)
 	}
 }
+
+// An agent keeps its primary group and the allowed groups its user is
+// in, and none of its user's other groups: not docker, not subactl-admin.
+func TestIntegrationAgentGroups(t *testing.T) {
+	e := newEnv(t)
+	u, err := user.LookupId(strconv.Itoa(e.uid))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ids, _ := u.GroupIds()
+	t.Logf("the agent's user %s is in groups %v, primary %s", u.Username, ids, u.Gid)
+	e.run(e.op, 64*mib, "exec sleep 31417")
+	var pids []int
+	eventually(t, 5*time.Second, "the agent runs", func() bool { pids = pidsWith("sleep 31417"); return len(pids) == 1 })
+	status, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pids[0]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for line := range strings.SplitSeq(string(status), "\n") {
+		if rest, ok := strings.CutPrefix(line, "Groups:"); ok {
+			got = strings.Fields(rest)
+		}
+	}
+	if want := []string{u.Gid}; !slices.Equal(got, want) {
+		t.Fatalf("the agent runs with groups %v, want %v", got, want)
+	}
+}

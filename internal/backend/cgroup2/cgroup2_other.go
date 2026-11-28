@@ -16,6 +16,7 @@ const ShimArg = "__exec"
 // Config configures the backend.
 type Config struct {
 	Base, StateDir, Socket, Shim string
+	AgentGroups                  []int
 }
 
 // New fails: cgroup v2 exists only on Linux.
