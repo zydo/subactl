@@ -59,7 +59,7 @@ func hog(args []string) error {
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each worker in a cgroup of its own with B's fixed envelope and no admission; A4 both, A3's cgroups and at most 3 workers at once; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
+	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each agent in a cgroup of its own with B's fixed envelope, nested as leases are, and no admission; A4 both, A3's cgroups and at most 3 workers at once; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
 	brain := fs.String("brain", "scripted", "brain of the lead: scripted or real (the scenario's worker_brain decides the workers')")
 	provider := fs.String("provider", "deepseek", "endpoint of a real brain; its key is read from the environment")
 	reserveFlag := fs.String("reserve", "", "reserve line inside the chamber for groups B and C (default: 15% of the chamber)")

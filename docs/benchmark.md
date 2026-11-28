@@ -225,10 +225,13 @@ bin/bench report --in /tmp/bench
 
 # The baselines between A and B, for the ablation: A2 runs at most four
 # workers at once and kills each with its process groups; A3 puts each
-# worker in a cgroup of its own with B's fixed envelope, as
-# "systemd-run --scope -p MemoryMax=..." would, with no admission; A4
-# does both, A3's cgroups with at most three workers at once (the 12GiB
-# chamber over the 3.5GiB worker envelope; MINI_AGENT_CAP changes it).
+# agent in a cgroup of its own with B's fixed envelope, as
+# "systemd-run --scope -p MemoryMax=..." would, nested as B's leases are
+# (a worker's limit holds its fixers), with no admission; A4 does both,
+# A3's cgroups with at most three workers at once (the 12GiB chamber over
+# the 3.5GiB worker envelope; MINI_AGENT_CAP changes it). A4 differs from
+# B only in a static cap instead of the ledger, and no capacity tracking
+# or safety net.
 examples/mini-agent/bench/chamber/run.sh A2 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A2
 examples/mini-agent/bench/chamber/run.sh A3 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A3
 examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4

@@ -29,9 +29,11 @@ lint:
 # (sudo); elsewhere, in a privileged Docker container.
 integration:
 	GOOS=linux go test -c -tags integration -o bin-linux/daemon.test ./internal/daemon
+	GOOS=linux go test -c -tags integration -o bin-linux/scope.test ./examples/mini-agent/scope
 	@if [ "$$(uname)" = Linux ]; then \
-		sudo SUBACTL_TEST_UID=$$(id -u) bin-linux/daemon.test -test.run Integration -test.count=1 -test.v; \
+		sudo SUBACTL_TEST_UID=$$(id -u) bin-linux/daemon.test -test.run Integration -test.count=1 -test.v && \
+		sudo bin-linux/scope.test -test.run Integration -test.count=1 -test.v; \
 	else \
-		docker run --rm --privileged -v "$$PWD/bin-linux:/opt/subactl:ro" node:18-bookworm \
-			/opt/subactl/daemon.test -test.run Integration -test.count=1 -test.v; \
+		docker run --rm --privileged -v "$$PWD/bin-linux:/opt/subactl:ro" node:18-bookworm sh -c \
+			'/opt/subactl/daemon.test -test.run Integration -test.count=1 -test.v && /opt/subactl/scope.test -test.run Integration -test.count=1 -test.v'; \
 	fi

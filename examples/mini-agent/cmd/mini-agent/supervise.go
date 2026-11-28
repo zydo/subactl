@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/zydo/subactl/examples/mini-agent/scenarios"
+	"github.com/zydo/subactl/examples/mini-agent/scope"
 )
 
 // The baselines between "without" (no limits at all) and "with"
@@ -26,15 +27,19 @@ import (
 //     supervisor kills its process group and the process group of every
 //     command its bash tool ran. What left those groups (setsid, a daemon)
 //     is not found.
-//   - scope: each child in a cgroup of its own under MINI_AGENT_SCOPE_BASE,
-//     with the scenario's fixed envelope for its kind as memory.max, as
+//   - scope: each child in a cgroup of its own (package scope), with the
+//     scenario's fixed envelope for its kind as memory.max, as
 //     "systemd-run --scope -p MemoryMax=..." gives it, and no admission:
-//     as many children at once as the planner starts. When the child ends
-//     the supervisor kills the cgroup, as stopping the scope would.
+//     as many children at once as the planner starts. A child's cgroup is
+//     inside the cgroup of the agent that started it, so a worker's limit
+//     holds its fixers, as a lease holds its children. When the child
+//     ends the supervisor kills its cgroup, as stopping the scope would.
 //   - capscope: both, the strongest harness without subactl: scope's
-//     cgroup per child, and cap's slots, MINI_AGENT_CAP of them (default
-//     3, the 12GiB chamber over the 3.5GiB worker envelope). The cgroup is
-//     what is killed, so what left the process groups goes too.
+//     nested cgroups, and cap's slots, MINI_AGENT_CAP of them (default 3,
+//     the 12GiB chamber over the 3.5GiB worker envelope). The cgroup is
+//     what is killed, so what left the process groups goes too. What it
+//     lacks next to subactl is the ledger: a static cap instead of
+//     admission by memory, and no capacity tracking or safety net.
 const (
 	envCap       = "MINI_AGENT_CAP"
 	envScopeBase = "MINI_AGENT_SCOPE_BASE"
@@ -65,14 +70,20 @@ func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, d
 	}
 	var cleanup func(*exec.Cmd)
 	if scoped {
-		dir, err := newScope(os.Getenv(envScopeBase), labelOf(task), scopeMemory(sc, task))
+		// Inside the scope of the agent that starts it, when there is one:
+		// a worker's limit holds its fixers, as a lease holds its children.
+		parent, err := scope.Parent(os.Getenv(envScopeBase))
+		if err != nil {
+			return 0, fmt.Errorf("mode %s needs %s: %w", mode, envScopeBase, err)
+		}
+		dir, err := scope.New(parent, labelOf(task), scopeMemory(sc, task))
 		if err != nil {
 			return 0, err
 		}
-		if err := startInScope(cmd, dir); err != nil {
+		if err := scope.Start(cmd, dir); err != nil {
 			return 0, err
 		}
-		cleanup = func(*exec.Cmd) { killScope(dir) }
+		cleanup = func(*exec.Cmd) { scope.Kill(dir) }
 	} else {
 		pgids, err := os.CreateTemp(runDir, "pgids-")
 		if err != nil {
