@@ -9,11 +9,13 @@ import (
 	"fmt"
 	"hash/fnv"
 	"io"
+	"math"
 	"math/rand/v2"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"syscall"
@@ -39,27 +41,51 @@ func (r taskResult) ok() bool {
 	return r.Termination != nil && r.Termination.Code >= 200 && r.Termination.Code < 300
 }
 
+// dispatchAPI is what dispatch asks of subactld; *client.Client is one.
+type dispatchAPI interface {
+	Acquire(ctx context.Context, req api.AcquireRequest) (api.Lease, error)
+	Available(ctx context.Context, id api.LeaseID, kinds ...string) (api.Available, error)
+	Lease(ctx context.Context, id api.LeaseID) (api.Lease, error)
+	Host(ctx context.Context) (api.Host, error)
+	Spawn(ctx context.Context, id api.LeaseID, req api.SpawnRequest) (api.SpawnResponse, error)
+	WaitChildren(ctx context.Context, id api.LeaseID, req api.WaitChildrenRequest) (api.WaitChildrenResponse, error)
+	Kill(ctx context.Context, id api.LeaseID, opts ...api.KillRequest) (api.Termination, error)
+	Events(ctx context.Context, fn func(api.Event) error) error
+}
+
 // dispatcher runs every task as a child lease, as many at once as there
 // is room for. It is the loop a planner would otherwise write itself: an
 // agent that starts children one per turn leaves its memory idle between
 // turns.
+//
+// One loop owns the queue and admits tasks in input order. When the task
+// at the head does not fit, at most backfill later tasks are admitted
+// past it, then nothing until it is: a large task, or one retried with
+// more memory, is not starved by small ones taking every freed byte. The
+// loop asks subactld for room only when something may have freed some (a
+// child of its own ended, a lease ended or shrank, or a backoff timer
+// fired), never once per waiting task.
 type dispatcher struct {
-	c        *cli
+	api      dispatchAPI
+	out      io.Writer
 	parent   api.LeaseID
 	kind     string
-	memory   int64 // 0: ask subactl suggest on every attempt
+	memory   int64 // 0: subactl suggest, asked once per attempt
 	growTo   int64
 	wall     time.Duration
 	output   int64
 	retries  int
+	max      int // 0: no cap besides memory
+	backfill int
 	argv     []string
 	outDir   string
-	slots    chan struct{} // nil: no cap besides memory
-	room     *notifier
-	mu       sync.Mutex
-	running  map[api.LeaseID]bool
-	printing sync.Mutex
 }
+
+// The backoff between asks for room when nothing has signalled any.
+const (
+	backoffMin = time.Second
+	backoffMax = 10 * time.Second
+)
 
 func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	fs := c.flags("dispatch")
@@ -71,6 +97,7 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	fs.Var(&output, "output", "stdout and stderr limit of each child, e.g. 100M")
 	wall := fs.Duration("wall", 0, "wall-time limit of each child, e.g. 30m (0 is unlimited)")
 	maxN := fs.Int("max", 0, "at most this many children at once (0: as many as memory allows)")
+	backfill := fs.Int("backfill", 4, "tasks are started in input order; when the next one does not fit, start at most this many later ones past it, then wait for it")
 	retries := fs.Int("retries", 1, "times to retry a task that ended 413 (with more memory) or 503 (at the same size)")
 	outDir := fs.String("out", "", "directory for one TASK.json per task (default: $SUBACTL_SCRATCH/results)")
 	parent := fs.String("parent", "", "lease to start the children under (default: your own)")
@@ -85,8 +112,8 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	if *from == "" {
 		return 2, errors.New("--from is required: a file with one task per line, or - for stdin")
 	}
-	if *maxN < 0 || *retries < 0 {
-		return 2, errors.New("--max and --retries cannot be negative")
+	if *maxN < 0 || *retries < 0 || *backfill < 0 {
+		return 2, errors.New("--max, --retries and --backfill cannot be negative")
 	}
 	tasks, err := readTasks(*from)
 	if err != nil {
@@ -107,12 +134,9 @@ func (c *cli) dispatch(ctx context.Context, args []string) (int, error) {
 	}
 
 	d := &dispatcher{
-		c: c, parent: api.LeaseID(*parent), kind: *kind, memory: memory.n, growTo: growTo.n,
-		wall: *wall, output: output.n, retries: *retries, argv: argv, outDir: *outDir,
-		room: newNotifier(), running: map[api.LeaseID]bool{},
-	}
-	if *maxN > 0 {
-		d.slots = make(chan struct{}, *maxN)
+		api: c.api, out: c.out, parent: api.LeaseID(*parent), kind: *kind, memory: memory.n, growTo: growTo.n,
+		wall: *wall, output: output.n, retries: *retries, max: *maxN, backfill: *backfill,
+		argv: argv, outDir: *outDir,
 	}
 	results := d.run(ctx, tasks)
 	if ctx.Err() != nil {
@@ -192,98 +216,309 @@ func (c *cli) detachDispatch(fs *flag.FlagSet, tasks []string, outDir string) (i
 	return 0, cmd.Process.Release()
 }
 
+// job is one task in the queue: its place in the input, and what the
+// next attempt asks for.
+type job struct {
+	idx      int
+	task     string
+	label    string
+	attempts int
+	memory   int64 // asked for by the next attempt; 0: the suggestion
+	size     int64 // the next attempt's size once known; 0: not yet
+	checked  bool  // whether it was checked to fit the parent at all
+	// afterNet: it ended 503; it is not started again until the host has
+	// recovered.
+	afterNet bool
+	result   taskResult
+}
+
+// ended is an attempt that ran to its end.
+type ended struct {
+	j     *job
+	lease api.LeaseID
+	term  *api.Termination
+	err   *api.Error
+}
+
 func (d *dispatcher) run(ctx context.Context, tasks []string) []taskResult {
 	labels := taskLabels(tasks)
-	results := make([]taskResult, len(tasks))
-	var wg sync.WaitGroup
-	for i, task := range tasks {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			r := d.runTask(ctx, task)
-			results[i] = r
-			d.record(labels[i], r)
-		}()
+	queue := make([]*job, len(tasks))
+	for i, t := range tasks {
+		queue[i] = &job{idx: i, task: t, label: labels[i], memory: d.memory, result: taskResult{Task: t}}
 	}
-	wg.Wait()
+	return d.runJobs(ctx, queue)
+}
+
+// runJobs runs the queue, in input order, to its end.
+func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
+	results := make([]taskResult, len(queue))
+	finish := func(j *job) {
+		results[j.idx] = j.result
+		d.record(j.label, j.result)
+	}
+
+	// Whatever may have freed room wakes the loop; wakes that come while
+	// it is busy are one.
+	wake := make(chan struct{}, 1)
+	signal := func() {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
+	// The end of a child of its own is heard from that child's attempt,
+	// not from the event: woken by the event, the loop could give the room
+	// to the next task before a retry of the one that ended is back in
+	// the queue.
+	var oursMu sync.Mutex
+	ours := map[api.LeaseID]bool{}
+	evctx, stopEvents := context.WithCancel(ctx)
+	defer stopEvents()
+	go func() {
+		_ = d.api.Events(evctx, func(e api.Event) error {
+			switch e.Type {
+			case "TERMINATED", "RESIZED":
+				oursMu.Lock()
+				own := ours[e.Lease]
+				oursMu.Unlock()
+				if !own {
+					signal()
+				}
+			}
+			return nil
+		})
+	}()
+
+	done := make(chan ended)
+	running := 0
+	a := admission{d: d}
+	backoff := backoffMin
+	timer := time.NewTimer(time.Hour)
+	defer timer.Stop()
+	for len(queue) > 0 || running > 0 {
+		if ctx.Err() == nil {
+			var started []admitted
+			queue, started = a.pass(ctx, queue, running, finish)
+			for _, s := range started {
+				running++
+				oursMu.Lock()
+				ours[s.ls.ID] = true
+				oursMu.Unlock()
+				go func() {
+					t, err := d.start(ctx, s.ls, s.j.task)
+					done <- ended{j: s.j, lease: s.ls.ID, term: t, err: err}
+				}()
+			}
+			if len(started) > 0 {
+				backoff = backoffMin
+			}
+		}
+		if len(queue) == 0 && running == 0 {
+			break
+		}
+		if len(queue) > 0 && ctx.Err() == nil && (d.max == 0 || running < d.max) {
+			timer.Reset(jitter(backoff))
+		} else {
+			timer.Stop()
+		}
+		select {
+		case e := <-done:
+			running--
+			oursMu.Lock()
+			delete(ours, e.lease)
+			oursMu.Unlock()
+			if j := d.ended(e); j != nil {
+				queue = insert(queue, j)
+			} else {
+				finish(e.j)
+			}
+		case <-wake:
+		case <-timer.C:
+			backoff = min(2*backoff, backoffMax)
+		case <-ctx.Done():
+			// The children end with ctx; what has not started never will.
+			for _, j := range queue {
+				j.result.Error = &api.Error{Code: "interrupted", Message: "dispatch was interrupted before the task started"}
+				finish(j)
+			}
+			queue = nil
+			for running > 0 {
+				e := <-done
+				running--
+				e.j.result.Termination, e.j.result.Error = e.term, e.err
+				finish(e.j)
+			}
+		}
+	}
 	return results
 }
 
-// runTask runs one task to its end, retrying as --retries allows.
-func (d *dispatcher) runTask(ctx context.Context, task string) taskResult {
-	r := taskResult{Task: task}
-	if d.slots != nil {
-		select {
-		case d.slots <- struct{}{}:
-			defer func() { <-d.slots }()
-		case <-ctx.Done():
-			r.Error = &api.Error{Code: "interrupted", Message: "dispatch was interrupted before the task started"}
-			return r
-		}
+// ended records an attempt's end on its job and returns the job when it
+// is to be tried again, or nil when this was its last attempt.
+func (d *dispatcher) ended(e ended) *job {
+	j := e.j
+	j.result.Termination, j.result.Error = e.term, e.err
+	if e.err != nil || j.attempts > d.retries {
+		return nil
 	}
-	memory := d.memory
-	for {
-		r.Attempts++
-		t, err := d.attempt(ctx, task, memory)
-		r.Termination, r.Error = t, err
-		if err != nil || r.Attempts > d.retries {
-			return r
-		}
-		switch t.Code {
-		case api.CodeOOMLeaseLimit:
-			// The same request fails again: ask for half as much again
-			// as it reached.
-			memory = max(t.Peak, t.Limit) * 3 / 2
-		case api.CodeSafetyNet:
-			// Not the task's fault: the same size, once there is room.
-		default:
-			return r
-		}
+	switch e.term.Code {
+	case api.CodeOOMLeaseLimit:
+		// The same request fails again: ask for half as much again as it
+		// reached.
+		j.memory, j.size, j.checked = max(e.term.Peak, e.term.Limit)*3/2, 0, false
+		return j
+	case api.CodeSafetyNet:
+		// Not the task's fault: the same size, once the host has recovered.
+		j.afterNet = true
+		return j
 	}
+	return nil
 }
 
-// attempt starts the task once and waits for it to end. While there is
-// no room it waits for one of the dispatcher's children to end, or a
-// little while, and asks again: subactl does not queue.
-func (d *dispatcher) attempt(ctx context.Context, task string, memory int64) (*api.Termination, *api.Error) {
-	for {
-		mem := memory
-		if mem == 0 {
-			if a, err := d.c.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
-				mem = a.Suggest[d.kind].Memory
+// insert puts j back at its place in the input order.
+func insert(queue []*job, j *job) []*job {
+	i, _ := slices.BinarySearchFunc(queue, j.idx, func(q *job, idx int) int { return q.idx - idx })
+	return slices.Insert(queue, i, j)
+}
+
+// jitter is d give or take a fifth, so that dispatchers started together
+// do not ask together.
+func jitter(d time.Duration) time.Duration {
+	return d*4/5 + rand.N(d*2/5+1)
+}
+
+// admission decides, in one pass over the queue, what to start now.
+type admission struct {
+	d *dispatcher
+	// head is the task at the head when the last pass ended, and passed
+	// how many later tasks were started past it while it waited.
+	head, passed int
+}
+
+type admitted struct {
+	j  *job
+	ls api.Lease
+}
+
+// pass starts what fits, in input order, and returns the queue without
+// what started or failed for good. It asks for no size larger than or
+// equal to one already refused in the pass, so that a queue of tasks that
+// do not fit costs one request, not one per task.
+func (a *admission) pass(ctx context.Context, queue []*job, running int, finish func(*job)) ([]*job, []admitted) {
+	d := a.d
+	var started []admitted
+	refused := int64(math.MaxInt64)
+	var host *api.Host // asked at most once per pass
+	recovered := func() bool {
+		if host == nil {
+			h, err := d.api.Host(ctx)
+			if err != nil {
+				h = api.Host{CapacityShrunk: true} // unknown: keep waiting
+			}
+			host = &h
+		}
+		return !host.CapacityShrunk && !host.BelowReserve
+	}
+	var suggestion int64 // asked at most once per pass
+	suggest := func() int64 {
+		if suggestion == 0 {
+			if av, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
+				suggestion = av.Suggest[d.kind].Memory
 			}
 		}
-		req := api.AcquireRequest{Parent: d.parent, Kind: d.kind, Envelope: api.Envelope{Memory: mem, Wall: int64(d.wall / time.Second), Output: d.output}}
-		if d.growTo > mem {
-			req.OnNearLimit = &api.OnNearLimit{GrowTo: d.growTo}
+		return suggestion
+	}
+	for i := 0; i < len(queue); {
+		if len(queue) > 0 && queue[0].idx != a.head {
+			a.head, a.passed = queue[0].idx, 0
 		}
-		room := d.room.wait()
-		ls, err := d.c.api.Acquire(ctx, req)
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, &api.Error{Code: "interrupted", Message: "dispatch was interrupted before the task started"}
+		if i > 0 && a.passed >= d.backfill {
+			break
+		}
+		if d.max > 0 && running+len(started) >= d.max {
+			break
+		}
+		j := queue[i]
+		if j.afterNet {
+			if !recovered() {
+				i++
+				continue
 			}
-			ae := asAPIError(err)
-			if ae.Code != api.ErrRejected || !waitable(ae.Reason) {
-				return nil, ae
+			j.afterNet = false
+		}
+		if j.size == 0 {
+			// Once per attempt: the suggestion it gets is the one it keeps
+			// while it waits.
+			j.size = j.memory
+			if j.size == 0 {
+				j.size = suggest()
 			}
-			// More than the parent can ever give: waiting would not help.
-			if ae.Reason == api.ReasonParentBudget {
-				if p, err := d.c.api.Lease(ctx, d.parentOrSelf()); err == nil && mem > p.Envelope.Memory-p.Envelope.MemorySelf {
-					ae.Message = fmt.Sprintf("a child of %s can never get %s: its envelope is %s, of which %s is kept for itself; %s",
-						p.ID, api.FormatBytes(mem), api.FormatBytes(p.Envelope.Memory), api.FormatBytes(p.Envelope.MemorySelf), ae.Message)
-					return nil, ae
-				}
-			}
-			select {
-			case <-room:
-			case <-time.After(time.Second + rand.N(2*time.Second)):
-			case <-ctx.Done():
-			}
+		}
+		if j.size >= refused {
+			i++
 			continue
 		}
-		return d.start(ctx, ls, task)
+		ls, err := d.api.Acquire(ctx, d.request(j.size))
+		if err != nil {
+			if ctx.Err() != nil {
+				return queue, started
+			}
+			ae := asAPIError(err)
+			if ae.Code != api.ErrRejected || !waitable(ae.Reason) || a.never(ctx, j, ae) {
+				j.attempts++
+				j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, ae
+				queue = slices.Delete(queue, i, i+1)
+				finish(j)
+				continue
+			}
+			refused = j.size
+			if ae.Reason == api.ReasonCapacityShrunk {
+				refused = 0 // nothing is admitted while it lasts
+			}
+			i++
+			continue
+		}
+		// j.size stays: a task retried after 503 asks for the same again;
+		// one retried after 413 gets a new size (see ended).
+		j.attempts++
+		j.result.Attempts = j.attempts
+		if i == 0 {
+			a.passed = 0
+		} else {
+			a.passed++
+		}
+		queue = slices.Delete(queue, i, i+1)
+		started = append(started, admitted{j: j, ls: ls})
 	}
+	if len(queue) > 0 && queue[0].idx != a.head {
+		a.head, a.passed = queue[0].idx, 0
+	}
+	return queue, started
+}
+
+// never reports, the first time a task is refused for its parent's
+// budget, whether it asks for more than the parent can ever give, in
+// which case waiting would not help; it says so in ae.
+func (a *admission) never(ctx context.Context, j *job, ae *api.Error) bool {
+	if ae.Reason != api.ReasonParentBudget || j.checked {
+		return false
+	}
+	j.checked = true
+	p, err := a.d.api.Lease(ctx, a.d.parentOrSelf())
+	if err != nil || j.size <= p.Envelope.Memory-p.Envelope.MemorySelf {
+		return false
+	}
+	ae.Message = fmt.Sprintf("a child of %s can never get %s: its envelope is %s, of which %s is kept for itself; %s",
+		p.ID, api.FormatBytes(j.size), api.FormatBytes(p.Envelope.Memory), api.FormatBytes(p.Envelope.MemorySelf), ae.Message)
+	return true
+}
+
+func (d *dispatcher) request(mem int64) api.AcquireRequest {
+	req := api.AcquireRequest{Parent: d.parent, Kind: d.kind, Envelope: api.Envelope{Memory: mem, Wall: int64(d.wall / time.Second), Output: d.output}}
+	if d.growTo > mem {
+		req.OnNearLimit = &api.OnNearLimit{GrowTo: d.growTo}
+	}
+	return req
 }
 
 func (d *dispatcher) parentOrSelf() api.LeaseID {
@@ -293,26 +528,18 @@ func (d *dispatcher) parentOrSelf() api.LeaseID {
 	return api.Self
 }
 
+// start runs the task in the lease it was given and waits for it to end.
 func (d *dispatcher) start(ctx context.Context, ls api.Lease, task string) (*api.Termination, *api.Error) {
-	d.mu.Lock()
-	d.running[ls.ID] = true
-	d.mu.Unlock()
-	defer func() {
-		d.mu.Lock()
-		delete(d.running, ls.ID)
-		d.mu.Unlock()
-		d.room.signal()
-	}()
 	cwd, _ := os.Getwd()
-	if _, err := d.c.api.Spawn(ctx, ls.ID, api.SpawnRequest{Argv: taskArgv(d.argv, task), Env: os.Environ(), Dir: cwd}); err != nil {
-		_, _ = d.c.api.Kill(context.Background(), ls.ID)
+	if _, err := d.api.Spawn(ctx, ls.ID, api.SpawnRequest{Argv: taskArgv(d.argv, task), Env: os.Environ(), Dir: cwd}); err != nil {
+		_, _ = d.api.Kill(context.Background(), ls.ID)
 		return nil, asAPIError(err)
 	}
-	res, err := d.c.api.WaitChildren(ctx, ls.ID, api.WaitChildrenRequest{Self: true})
+	res, err := d.api.WaitChildren(ctx, ls.ID, api.WaitChildrenRequest{Self: true})
 	if err != nil || len(res.Results) == 0 {
 		// Interrupted, or the daemon went away: a child of dispatch is
 		// not left running without it.
-		_, _ = d.c.api.Kill(context.Background(), ls.ID)
+		_, _ = d.api.Kill(context.Background(), ls.ID)
 		if ctx.Err() != nil {
 			return nil, &api.Error{Code: "interrupted", Message: "dispatch was interrupted; the task was killed"}
 		}
@@ -327,9 +554,7 @@ func (d *dispatcher) record(label string, r taskResult) {
 		_ = os.WriteFile(filepath.Join(d.outDir, label+".json"), append(data, '\n'), 0o644)
 	}
 	line, _ := json.Marshal(r)
-	d.printing.Lock()
-	defer d.printing.Unlock()
-	fmt.Fprintf(d.c.out, "%s\n", line)
+	fmt.Fprintf(d.out, "%s\n", line)
 }
 
 // waitable reports whether a refusal means "no room right now".
@@ -392,25 +617,4 @@ func taskLabels(tasks []string) []string {
 		seen[l]++
 	}
 	return out
-}
-
-// notifier wakes every waiter at once when it is signalled.
-type notifier struct {
-	mu sync.Mutex
-	ch chan struct{}
-}
-
-func newNotifier() *notifier { return &notifier{ch: make(chan struct{})} }
-
-func (n *notifier) wait() <-chan struct{} {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	return n.ch
-}
-
-func (n *notifier) signal() {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-	close(n.ch)
-	n.ch = make(chan struct{})
 }

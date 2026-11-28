@@ -206,7 +206,12 @@ than half as much as the loop, even with the same envelopes; its best run was th
 one in which it wrote itself a dispatcher. `subactl dispatch` is that
 loop, built in: the model starts it once with its own task list, and it
 fills the memory, waits for room, and retries 413 and 503 (`fanout.sh`
-is the same loop in a few lines of shell). Have the model start it with
+is the same loop in a few lines of shell). It starts the tasks in the
+order of the list; when the next one does not fit, at most `--backfill`
+later ones (4 by default) start past it, then none until it has, so a
+large task, or one retried with more memory, is not starved by small
+ones. It asks subactld for room only when something may have freed some,
+not once per waiting task. Have the model start it with
 `--detach` and check on it in later calls, never wait for children
 inside a bash call: a harness that ends a timed-out command's process
 group, as mini-agent does, ends the children started in it too, in the

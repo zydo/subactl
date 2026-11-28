@@ -48,8 +48,12 @@ subactl dispatch --detach --kind worker --wall 30m \
 - It starts one child per task, as many at once as your memory allows,
   each with `subactl suggest KIND` unless you give `--memory`. When there
   is no room it waits for a child to end and asks again.
+- Tasks start in the order of the file. When the next one does not fit,
+  at most `--backfill` later ones (4 by default) start past it, then none
+  until it has: put the tasks that matter most first.
 - A child that ended 413 is tried once more with more memory, one that
-  ended 503 once more at the same size (`--retries`); every other end is
+  ended 503 once more at the same size once the host has recovered
+  (`--retries`); either keeps its place in the order. Every other end is
   the task's result.
 - `--detach` returns at once. Without it, `dispatch` blocks until every
   task has ended. Many bash tools kill a command that times out, together
