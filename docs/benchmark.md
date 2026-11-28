@@ -7,9 +7,11 @@ harness, `mini-agent`, given a real engineering task, run in a sealed
 "blast chamber" with and without subactl, and measured. This document says
 what the task is, how the harness behaves, how a run is set up and
 measured, and what the runs have shown. The code is in
-[`examples/mini-agent`](../examples/mini-agent); the measurements, reports
-and charts are in
-[`examples/mini-agent/bench/results`](../examples/mini-agent/bench/results).
+[`examples/mini-agent`](../examples/mini-agent); the reports and charts are
+in [`examples/mini-agent/bench/results`](../examples/mini-agent/bench/results),
+and the raw measurements they were made from (series, logs, audit logs,
+Parquet) on the [`bench-data` branch](https://github.com/zydo/subactl/tree/24fc28d6fb2901c6e441b8cbce4e5501b5a31374); `make bench-data` puts them
+in place, where `bench report --in` reads them.
 
 ## The task: upgrade a real UI library to React 19
 

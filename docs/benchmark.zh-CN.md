@@ -2,7 +2,7 @@
 
 # 基准测试
 
-subactl 是对着一个自己的基准测试开发的：一个小型 multi-agent harness `mini-agent`，接一项真实的工程任务，分别在用和不用 subactl 的情况下，放进一个封闭的“爆炸舱”里运行并测量。本文说明任务是什么、harness 如何表现、一次运行如何设置和测量，以及各轮运行得出了什么。代码在 [`examples/mini-agent`](../examples/mini-agent)；测量数据、报告和图表在 [`examples/mini-agent/bench/results`](../examples/mini-agent/bench/results)。
+subactl 是对着一个自己的基准测试开发的：一个小型 multi-agent harness `mini-agent`，接一项真实的工程任务，分别在用和不用 subactl 的情况下，放进一个封闭的“爆炸舱”里运行并测量。本文说明任务是什么、harness 如何表现、一次运行如何设置和测量，以及各轮运行得出了什么。代码在 [`examples/mini-agent`](../examples/mini-agent)；报告和图表在 [`examples/mini-agent/bench/results`](../examples/mini-agent/bench/results)，生成它们所用的原始测量数据（时间序列、日志、审计日志、Parquet）在 [`bench-data` 分支](https://github.com/zydo/subactl/tree/24fc28d6fb2901c6e441b8cbce4e5501b5a31374)；`make bench-data` 会把它们放回原处，`bench report --in` 就能读取。
 
 ## 任务：把一个真实的 UI 库升级到 React 19
 

@@ -1,0 +1,7 @@
+# The raw results live on the bench-data branch; make bench-data puts them
+# here. Main keeps only the reports, READMEs and charts.
+*
+!*/
+!*.md
+!*.svg
+!.gitignore

@@ -1,6 +1,16 @@
 PKGS := ./... ./examples/mini-agent/...
 
-.PHONY: build test lint integration
+.PHONY: build test lint integration bench-data
+
+# The raw benchmark results (series, logs, audit logs, Parquet) are kept on
+# the bench-data branch, pinned here to the commit the reports were made
+# from. This puts them under examples/mini-agent/bench/results, where
+# "bench report --in" reads them.
+BENCH_DATA := 24fc28d6fb2901c6e441b8cbce4e5501b5a31374
+bench-data:
+	git cat-file -e $(BENCH_DATA)^{commit} 2>/dev/null || git fetch origin bench-data
+	@# The reports, READMEs and charts are main's own; only the data comes in.
+	git archive $(BENCH_DATA) | tar -x --exclude='*.md' --exclude='*.svg' -C examples/mini-agent/bench/results
 build:
 	go build -o bin/ ./cmd/... ./examples/mini-agent/cmd/...
 

@@ -5,6 +5,11 @@ directory: the verdicts on the four hypotheses, the tables, the charts and
 `series.parquet`. This file adds what the generated report cannot say:
 how the runs were made and how far the conclusions reach.
 
+Main keeps the reports, READMEs and charts. The measurements (each run's
+summary, series, logs, audit log and agent transcripts, and the Parquet
+files) are on the [`bench-data` branch](https://github.com/zydo/subactl/tree/24fc28d6fb2901c6e441b8cbce4e5501b5a31374), pinned to the commit the
+reports were made from; `make bench-data` puts them here.
+
 This is round 4, the one the design's conclusions rest on. Beside it:
 
 - `h4/`: round 5, H4 under 75% interference, where the safety net has
