@@ -242,8 +242,10 @@ examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix
 
 # B-max and C-max are B and C with the lead given all that subactld
 # admits on the chamber (its effective capacity at start, as subactl host
-# reports it) instead of the scenario's 9GiB; B-victim is B-max with
-# subactld --on-limit victim.
+# reports it) instead of the scenario's 9GiB, and subactld runs with
+# --shrunk-refuses top: with the default, a lead holding the whole capacity
+# has every child refused once external use grows at all. B-victim is
+# B-max with subactld --on-limit victim.
 examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
 examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
 examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim

@@ -152,8 +152,10 @@ examples/mini-agent/bench/chamber/run.sh A4 examples/mini-agent/scenarios/radix.
 examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/A4b
 
 # B-max、C-max 就是 B、C，只是 lead 拿到的是 subactld 在这个舱上肯准入的全部
-# （启动时的有效容量，即 subactl host 报告的值），而不是场景里的 9GiB；
-# B-victim 是加了 subactld --on-limit victim 的 B-max。
+# （启动时的有效容量，即 subactl host 报告的值），而不是场景里的 9GiB，
+# 并且 subactld 以 --shrunk-refuses top 运行：默认设置下，拿到全部容量的 lead
+# 只要外部占用有任何增长，所有子 lease 都会被拒。B-victim 是加了
+# subactld --on-limit victim 的 B-max。
 examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
 examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
 examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim

@@ -395,6 +395,9 @@ func Run(o Options) (*Summary, error) {
 		if o.OnLimit != "" {
 			dargs = append(dargs, "--on-limit", o.OnLimit)
 		}
+		if o.ShrunkRefuses != "" {
+			dargs = append(dargs, "--shrunk-refuses", o.ShrunkRefuses)
+		}
 		daemon := exec.Command(filepath.Join(o.BinDir, "subactld"), dargs...)
 		daemon.Stdout, daemon.Stderr = dlog, dlog
 		if err := daemon.Start(); err != nil {

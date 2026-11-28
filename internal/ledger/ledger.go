@@ -87,9 +87,22 @@ func (n *node) childAlloc(except *node) int64 {
 type Ledger struct {
 	mu        sync.Mutex
 	effective int64
-	leases    map[api.LeaseID]*node
-	leads     []*node // in creation order, finished ones included
-	now       func() time.Time
+	// shrunkTopOnly: while capacity is shrunk, refuse only top-level
+	// leases and raises; a child lease, or a child's raise, comes out of
+	// an envelope already admitted and adds nothing to the top-level sum.
+	shrunkTopOnly bool
+	leases        map[api.LeaseID]*node
+	leads         []*node // in creation order, finished ones included
+	now           func() time.Time
+}
+
+// SetShrunkTopOnly says whether a shrunk capacity refuses only top-level
+// leases and raises (true), or every new lease and raise (false, the
+// default). Experimental.
+func (l *Ledger) SetShrunkTopOnly(v bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.shrunkTopOnly = v
 }
 
 // New returns a ledger with the given effective capacity in bytes.
@@ -166,7 +179,7 @@ func (l *Ledger) Acquire(p Params) (api.Lease, error) {
 		if !ok || parent.state != api.StateRunning {
 			return api.Lease{}, reject(api.ReasonParentNotRunning, "parent %s is not running", p.Parent)
 		}
-		if l.shrunkLocked() {
+		if l.shrunkLocked() && !l.shrunkTopOnly {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no new leases until it recovers")
 		}
 		if used := parent.childAlloc(nil) + parent.env.MemorySelf; used+e.Memory > parent.env.Memory {
@@ -360,7 +373,7 @@ func (l *Ledger) Resize(id api.LeaseID, p api.EnvelopePatch, usage int64) (api.L
 		return api.Lease{}, fmt.Errorf("ledger: invalid envelope: memory %d, memory_self %d", e.Memory, e.MemorySelf)
 	}
 	if e.Memory > n.env.Memory {
-		if l.shrunkLocked() {
+		if l.shrunkLocked() && (n.parent == nil || !l.shrunkTopOnly) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no raises until it recovers")
 		}
 		if n.parent == nil {

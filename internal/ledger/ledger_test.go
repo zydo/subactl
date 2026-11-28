@@ -309,3 +309,32 @@ func TestRandomOperations(t *testing.T) {
 		}
 	}
 }
+
+// With shrunk-refuses top, a shrunk capacity still refuses top-level
+// leases and raises, but children and their raises inside an envelope
+// already admitted go on: they add nothing to the top-level sum.
+func TestCapacityShrunkTopOnly(t *testing.T) {
+	l := New(10 * gib)
+	l.SetShrunkTopOnly(true)
+	mustAcquire(t, l, "a", "", env(10*gib, 0)) // a lead given the whole capacity
+	mustAcquire(t, l, "kid", "a", env(gib, 0))
+	if shrunk := l.SetEffectiveCapacity(10*gib - 1); !shrunk {
+		t.Fatal("want shrunk")
+	}
+	_, err := l.Acquire(Params{ID: "b", Envelope: env(1, 0)})
+	wantReason(t, err, api.ReasonCapacityShrunk)
+	up := 11 * gib
+	_, err = l.Resize("a", api.EnvelopePatch{Memory: &up}, 0)
+	wantReason(t, err, api.ReasonCapacityShrunk)
+	mustAcquire(t, l, "kid2", "a", env(gib, 0))
+	more := 2 * gib
+	if _, err := l.Resize("kid", api.EnvelopePatch{Memory: &more}, 0); err != nil {
+		t.Fatalf("a child's raise inside its parent's envelope: %v", err)
+	}
+	// The parent's own budget still holds.
+	_, err = l.Acquire(Params{ID: "kid3", Parent: "a", Envelope: env(8*gib, 0)})
+	wantReason(t, err, api.ReasonParentBudget)
+	if err := l.Check(); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -49,6 +49,9 @@ type Config struct {
 	// the kernel's victim and tells the lease whose limit was hit with
 	// LIMIT_HIT. Experimental.
 	OnLimit string
+	// ShrunkRefuses is what a shrunk capacity refuses: "all" (the default)
+	// every new lease and raise, "top" only top-level ones. Experimental.
+	ShrunkRefuses string
 	// StallNotice is how long a working lease may be silent before its
 	// planner is told (default 10m); MaxIdle is when it is reaped (default
 	// 30m). MaxIdleDone is how long a lease that reported done may stay
@@ -191,6 +194,7 @@ func NewManager(ctx context.Context, cfg Config) (*Manager, error) {
 		cfg: cfg, be: cfg.Backend, log: cfg.Log,
 		led: ledger.New(cfg.Capacity), rt: map[api.LeaseID]*runtime{},
 	}
+	m.led.SetShrunkTopOnly(cfg.ShrunkRefuses == "top")
 	m.obs, m.ctl = newObserver(cfg), newControl()
 	if cfg.Host != nil {
 		// Start from a real reading rather than from the bare cap.

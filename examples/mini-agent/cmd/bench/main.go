@@ -84,6 +84,13 @@ func run(args []string) error {
 	// B-victim is B-max with subactld --on-limit victim.
 	leadMax := *group == "B-max" || *group == "C-max" || *group == "B-victim"
 	onLimit := map[string]string{"B-victim": "victim"}[*group]
+	// A lead holding the whole capacity would have every child refused as
+	// soon as external use grew by a byte (capacity_shrunk): those groups
+	// run subactld with --shrunk-refuses top.
+	shrunkRefuses := ""
+	if leadMax {
+		shrunkRefuses = "top"
+	}
 	// A4b is A4 held to B's budget: B's workers share the lead's 9GiB
 	// envelope, two 3.5GiB workers at a time, where A4's three fill the
 	// whole 12GiB chamber.
@@ -146,7 +153,7 @@ func run(args []string) error {
 			return err
 		}
 		sum, err := bench.Run(bench.Options{
-			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots, LeadMax: leadMax, OnLimit: onLimit,
+			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots, LeadMax: leadMax, OnLimit: onLimit, ShrunkRefuses: shrunkRefuses,
 			BinDir: filepath.Dir(self), Reserve: reserve, SocketGroup: grp.Name, Adaptive: *group == "C" || *group == "C-max",
 			StateDir:  stateDir(abs(*out), *group, i),
 			MiniAgent: abs(*miniAgent), Self: self, OutDir: outDir, WorkDir: abs(*workDir),

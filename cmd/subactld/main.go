@@ -79,6 +79,7 @@ func run() error {
 	backendName := flag.String("backend", defaultBackend(), "enforcement backend: cgroup2 (Linux), darwin (macOS, monitoring only) or fake")
 	capacityFlag := flag.String("capacity", "", "cap on the effective capacity, e.g. 24G (default: total memory minus the reserve)")
 	reserveFlag := flag.String("reserve", "", "memory kept for the system, e.g. 8G (default: the larger of 15% and 8G)")
+	shrunkRefuses := flag.String("shrunk-refuses", "all", "experimental: while allocation exceeds the effective capacity, refuse every new lease and raise (all), or only top-level ones, letting a lease start children inside the envelope it already has (top)")
 	onLimit := flag.String("on-limit", "subtree", "experimental: when a lease's memory limit is hit and the kernel ends a lease below it, end the lease that was hit with its subtree (subtree), or only the kernel's victim, telling the lease that was hit with LIMIT_HIT (victim)")
 	cgroupBase := flag.String("cgroup", defaultCgroupBase(), "cgroup under which every lease lives (cgroup2 backend)")
 	socketGroup := flag.String("socket-group", "subactl", "group that may connect to the socket")
@@ -93,6 +94,13 @@ func run() error {
 		log.Warn("--on-limit victim is experimental: at a limit only the kernel's victim ends, and the planner decides whether the rest goes on")
 	default:
 		return fmt.Errorf("--on-limit %q: want subtree or victim", *onLimit)
+	}
+	switch *shrunkRefuses {
+	case "all":
+	case "top":
+		log.Warn("--shrunk-refuses top is experimental: while capacity is shrunk, children are still admitted inside envelopes already given")
+	default:
+		return fmt.Errorf("--shrunk-refuses %q: want all or top", *shrunkRefuses)
 	}
 
 	var be backend.Backend
@@ -181,7 +189,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	m, err := daemon.NewManager(ctx, daemon.Config{
-		Backend: be, Capacity: capacityLimit, MemTotal: total, Reserve: reserve, Host: host, OnLimit: *onLimit,
+		Backend: be, Capacity: capacityLimit, MemTotal: total, Reserve: reserve, Host: host, OnLimit: *onLimit, ShrunkRefuses: *shrunkRefuses,
 		Audit: auditLog, AuditDir: auditDir, Suggest: suggest, Log: log,
 	})
 	if err != nil {
