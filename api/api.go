@@ -362,6 +362,10 @@ const (
 	MsgNearLimit          = "NEAR_LIMIT"
 	MsgResized            = "RESIZED"
 	MsgCapacityShrunk     = "CAPACITY_SHRUNK"
+	// MsgLimitHit comes only from subactld, with --on-limit victim: the
+	// lease's limit was hit and the kernel ended a lease below it, which
+	// ended 413; the lease itself goes on. Reason says which and how much.
+	MsgLimitHit = "LIMIT_HIT"
 )
 
 // NotifyRequest is the body of POST /v1/leases/{id}/notify.

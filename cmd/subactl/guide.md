@@ -112,6 +112,11 @@ children (`subactl terminate LEASE --grace 10s` for each, or let them go
 with you: when you exit they are ended too), report with `subactl done`,
 and exit before the deadline. After the deadline you are killed anyway.
 
+A daemon run with the experimental `--on-limit victim` may send you
+`LIMIT_HIT` instead of ending you when your limit is reached: the kernel
+ended one of your children (it ended 413) and you go on. Decide whether
+to retry it with more memory, run less at once, or end the rest.
+
 ## Termination codes
 
 | code | name | meaning | usual reaction |

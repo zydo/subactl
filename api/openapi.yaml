@@ -742,12 +742,13 @@ components:
           type: integer
         type:
           type: string
-          enum: [TERMINATE_REQUESTED, NEAR_LIMIT, RESIZED, CAPACITY_SHRUNK]
+          enum: [TERMINATE_REQUESTED, NEAR_LIMIT, RESIZED, CAPACITY_SHRUNK, LIMIT_HIT]
         source:
           type: string
           description: subactld, or the id of the ancestor lease that sent it.
         reason:
           type: string
+          description: From an ancestor planner, its free text; for LIMIT_HIT, subactld's account of the victim, its peak and the limit.
         deadline:
           type: string
           format: date-time

@@ -20,6 +20,7 @@ const (
 	EventResized        = "RESIZED"         // an envelope changed
 	EventCapacityShrunk = "CAPACITY_SHRUNK" // allocation exceeds capacity, or memory is below the reserve line
 	EventEscape         = "ESCAPE"          // a process was found outside its acgroup
+	EventLimitHit       = "LIMIT_HIT"       // a limit was hit and only the kernel's victim ended (subactld --on-limit victim)
 )
 
 // Scoped is an event with what is needed to decide who may see it. The

@@ -79,6 +79,7 @@ func run() error {
 	backendName := flag.String("backend", defaultBackend(), "enforcement backend: cgroup2 (Linux), darwin (macOS, monitoring only) or fake")
 	capacityFlag := flag.String("capacity", "", "cap on the effective capacity, e.g. 24G (default: total memory minus the reserve)")
 	reserveFlag := flag.String("reserve", "", "memory kept for the system, e.g. 8G (default: the larger of 15% and 8G)")
+	onLimit := flag.String("on-limit", "subtree", "experimental: when a lease's memory limit is hit and the kernel ends a lease below it, end the lease that was hit with its subtree (subtree), or only the kernel's victim, telling the lease that was hit with LIMIT_HIT (victim)")
 	cgroupBase := flag.String("cgroup", defaultCgroupBase(), "cgroup under which every lease lives (cgroup2 backend)")
 	socketGroup := flag.String("socket-group", "subactl", "group that may connect to the socket")
 	capacityCgroup := flag.String("capacity-cgroup", "", "treat this cgroup's memory.max and usage as the machine, for a daemon inside a capped cgroup")
@@ -86,6 +87,13 @@ func run() error {
 	stateDir := flag.String("state", envOr("SUBACTL_STATE", "/var/lib/subactl"), "state directory: scratch directories and, later, the audit log")
 	flag.Parse()
 	log := slog.New(slog.NewTextHandler(os.Stderr, nil))
+	switch *onLimit {
+	case "subtree":
+	case "victim":
+		log.Warn("--on-limit victim is experimental: at a limit only the kernel's victim ends, and the planner decides whether the rest goes on")
+	default:
+		return fmt.Errorf("--on-limit %q: want subtree or victim", *onLimit)
+	}
 
 	var be backend.Backend
 	switch *backendName {
@@ -173,7 +181,7 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 	m, err := daemon.NewManager(ctx, daemon.Config{
-		Backend: be, Capacity: capacityLimit, MemTotal: total, Reserve: reserve, Host: host,
+		Backend: be, Capacity: capacityLimit, MemTotal: total, Reserve: reserve, Host: host, OnLimit: *onLimit,
 		Audit: auditLog, AuditDir: auditDir, Suggest: suggest, Log: log,
 	})
 	if err != nil {
