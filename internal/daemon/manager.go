@@ -11,6 +11,7 @@ import (
 	"log/slog"
 	"net/http"
 	"regexp"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"syscall"
@@ -249,7 +250,16 @@ func (m *Manager) failClosed(ctx context.Context) error {
 				left, last = append(left, ref), err
 			}
 		}
-		if len(left) == len(refs) {
+		// One that is gone already counts as destroyed: whatever else
+		// removed it, it holds nothing any more.
+		if now, err := m.be.List(ctx); err == nil {
+			present := map[api.LeaseID]bool{}
+			for _, r := range now {
+				present[r.Lease] = true
+			}
+			left = slices.DeleteFunc(left, func(r backend.ACGroupRef) bool { return !present[r.Lease] })
+		}
+		if len(left) > 0 && len(left) == len(refs) {
 			return fmt.Errorf("fail-closed cleanup: %d acgroups could not be destroyed: %w", len(left), last)
 		}
 		refs = left
