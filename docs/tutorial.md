@@ -203,11 +203,12 @@ rather than asking it to dispatch one worker per turn. In the benchmark, a
 model that planned by hand, one bash call per turn, started 11 to 35
 workers in a run where a simple loop started 80 to 95, and completed less
 than half as much as the loop, even with the same envelopes; its best run was the
-one in which it wrote itself a dispatcher. A script like `fanout.sh`,
-which the model starts once with its own task list, is that loop. Tell
-the model to start children with a command that returns at once
-(`... >log 2>&1 &`) and to check on them in later calls, never to wait for
-them inside a bash call: a harness that ends a timed-out command's process
+one in which it wrote itself a dispatcher. `subactl dispatch` is that
+loop, built in: the model starts it once with its own task list, and it
+fills the memory, waits for room, and retries 413 and 503 (`fanout.sh`
+is the same loop in a few lines of shell). Have the model start it with
+`--detach` and check on it in later calls, never wait for children
+inside a bash call: a harness that ends a timed-out command's process
 group, as mini-agent does, ends the children started in it too, in the
 background or not.
 

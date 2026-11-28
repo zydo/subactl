@@ -30,6 +30,9 @@ type Fake struct {
 	CreateErr error
 	// SpawnErr, when set, makes the next Spawn fail with it.
 	SpawnErr error
+	// OnSpawn, when set, is called in a goroutine of its own after each
+	// successful Spawn, so that a test can script what the process does.
+	OnSpawn func(lease api.LeaseID, cmd Cmd)
 }
 
 type fakeGroup struct {
@@ -157,6 +160,9 @@ func (f *Fake) Spawn(_ context.Context, g ACGroup, cmd Cmd) (Proc, error) {
 			return nil, err
 		}
 		fg.main.tty, fg.main.slave = pair.Master, pair.Slave
+	}
+	if hook := f.OnSpawn; hook != nil {
+		go hook(fg.id, cmd)
 	}
 	return fg.main, nil
 }

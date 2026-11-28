@@ -41,6 +41,8 @@ var commandList = []command{
 	{"run", "run [flags] -- CMD...", "start a lead agent and wait for it", "subactl run -it --memory 16G -- claude"},
 	{"spawn", "spawn [flags] -- CMD...", "start a child agent under the current lease",
 		`subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/null)" --wall 30m -- ./worker.sh task-1`},
+	{"dispatch", "dispatch [flags] --from FILE -- CMD...", "run one child per task, as many at once as memory allows; waits for room, retries 413 and 503",
+		`subactl dispatch --detach --kind worker --wall 30m --from tasks.txt -- ./worker.sh {}`},
 	{"available", "available [LEASE]", "remaining budget of a subtree (default: own lease)", ""},
 	{"ls", "ls [--lead LEASE]", "lease trees visible to the caller", ""},
 	{"get", "get LEASE", "one lease, with usage and termination record", ""},
@@ -159,7 +161,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 		cmd, args = args[0], []string{"--help"}
 	}
-	c := &cli{api: client.New(*socket), out: stdout, err: stderr}
+	c := &cli{api: client.New(*socket), socket: *socket, out: stdout, err: stderr}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP)
 	defer stop()
 
@@ -171,6 +173,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		"top":        c.top,
 		"completion": c.completion,
 		"guide":      c.guide,
+		"dispatch":   c.dispatch,
 		"suggest":    c.suggest, "trace": c.trace, "audit": c.audit, "events": c.events, "metrics": c.metrics,
 	}
 	h, ok := handlers[cmd]
@@ -204,10 +207,11 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 type cli struct {
-	api *client.Client
-	out io.Writer
-	err io.Writer
-	fs  *flag.FlagSet // the command's flag set, for its --help
+	api    *client.Client
+	socket string
+	out    io.Writer
+	err    io.Writer
+	fs     *flag.FlagSet // the command's flag set, for its --help
 }
 
 func (c *cli) print(v any) {

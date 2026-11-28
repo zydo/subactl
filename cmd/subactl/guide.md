@@ -34,36 +34,33 @@ subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/nul
 
 ## Run several children at once
 
-`spawn --wait` runs one child at a time. To keep many running, start a
-dispatcher once and let it fill your memory, instead of starting children
-one by one across your turns: each of your turns takes seconds to minutes,
-and the slots stay empty meanwhile. A dispatcher in a few lines:
+`spawn --wait` runs one child at a time. To run many, hand the whole list
+to `subactl dispatch` once, instead of starting children one by one
+across your turns: each of your turns takes seconds to minutes, and the
+memory stays idle meanwhile.
 
 ```bash
-cat > "$SUBACTL_SCRATCH/dispatch.sh" <<'EOF'
-#!/usr/bin/env bash
-out="$SUBACTL_SCRATCH/results"; mkdir -p "$out"
-run_one() {   # start one child; while there is no room, wait and ask again
-  while :; do
-    subactl spawn --wait --kind worker --memory "$(subactl suggest worker 2>/dev/null)" --wall 30m \
-      -- ./worker.sh "$1" >"$out/$1.json" 2>"$out/$1.err"
-    rc=$?
-    [ $rc -eq 1 ] && grep -qE 'parent_budget|mem_budget|capacity_shrunk' "$out/$1.err" && { sleep 2; continue; }
-    return $rc
-  done
-}
-for t in "$@"; do run_one "$t" & done
-wait
-EOF
-chmod +x "$SUBACTL_SCRATCH/dispatch.sh"
-nohup "$SUBACTL_SCRATCH/dispatch.sh" $(cat tasks.txt) >"$SUBACTL_SCRATCH/dispatch.log" 2>&1 &
+printf '%s\n' task-1 task-2 task-3 > "$SUBACTL_SCRATCH/tasks.txt"
+subactl dispatch --detach --kind worker --wall 30m \
+  --from "$SUBACTL_SCRATCH/tasks.txt" -- ./worker.sh {}
 ```
+
+- It starts one child per task, as many at once as your memory allows,
+  each with `subactl suggest KIND` unless you give `--memory`. When there
+  is no room it waits for a child to end and asks again.
+- A child that ended 413 is tried once more with more memory, one that
+  ended 503 once more at the same size (`--retries`); every other end is
+  the task's result.
+- `--detach` returns at once. Without it, `dispatch` blocks until every
+  task has ended. Many bash tools kill a command that times out, together
+  with every process it started, so start long work detached.
+- Each task's result is in `$SUBACTL_SCRATCH/results/TASK.json`: the task,
+  the number of attempts, and the termination record (or why it never
+  started). The log is `results/dispatch.log`.
 
 Then check on it in later turns: `subactl ls` for what runs now, the
 `results/*.json` files for what has ended, `subactl wait-children --timeout 60s`
-to wait a bounded time. A command that starts children should return at
-once: many bash tools kill a command that times out together with every
-process it started, children included.
+to wait a bounded time.
 
 ## When a request is refused
 
