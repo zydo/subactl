@@ -514,3 +514,57 @@ func TestDispatchHeadWait(t *testing.T) {
 		}
 	})
 }
+
+// The event stream is opened again when it ends while dispatch runs: a
+// sibling that ends after the drop still wakes the loop, well before the
+// backoff timer would.
+func TestDispatchEventsReconnect(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newModel(10 * gb)
+		m.hold(9*gb, 5*time.Second)
+		time.AfterFunc(2*time.Second, m.dropStreams)
+		d := modelDispatcher(t, m, 2*gb, 4)
+		began := time.Now()
+		results := d.run(t.Context(), []string{"t1"})
+		s := m.startsOf("t1")
+		if len(s) != 1 {
+			t.Fatalf("t1 started %d times", len(s))
+		}
+		// The timer asks at about 0, 1, 3 and 7s; the sibling ends at 5s.
+		if at := s[0].at.Sub(began); at < 5*time.Second || at > 5500*time.Millisecond {
+			t.Errorf("t1 started %v in; the sibling's end at 5s should have woken the loop", at)
+		}
+		if !results[0].ok() {
+			t.Errorf("t1: %+v", results[0])
+		}
+	})
+}
+
+// A failed suggestion is no room for now, not the task's failure: every
+// task waits and is asked for again.
+func TestDispatchSuggestionFails(t *testing.T) {
+	for _, zero := range []bool{false, true} {
+		t.Run(fmt.Sprintf("zero %v", zero), func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				m := newModel(10 * gb)
+				m.availFails = 3
+				if zero {
+					// No error, but no suggestion either, for a while.
+					m.availFails, m.suggestion = 0, 0
+					time.AfterFunc(5*time.Second, func() {
+						m.mu.Lock()
+						m.suggestion = 2 * gb
+						m.mu.Unlock()
+					})
+				}
+				d := modelDispatcher(t, m, 0, 4)
+				results := d.run(t.Context(), numbered("t", 8))
+				for _, r := range results {
+					if !r.ok() || r.Attempts != 1 {
+						t.Errorf("%s: %+v", r.Task, r)
+					}
+				}
+			})
+		})
+	}
+}

@@ -277,18 +277,31 @@ func (d *dispatcher) runJobs(ctx context.Context, queue []*job) []taskResult {
 	evctx, stopEvents := context.WithCancel(ctx)
 	defer stopEvents()
 	go func() {
-		_ = d.api.Events(evctx, func(e api.Event) error {
-			switch e.Type {
-			case "TERMINATED", "RESIZED":
-				oursMu.Lock()
-				_, own := ours[e.Lease]
-				oursMu.Unlock()
-				if !own {
-					signal()
+		// A stream that ends while dispatch runs (subactld restarted, say)
+		// is opened again, after 1s doubling to 10s.
+		wait := backoffMin
+		for {
+			_ = d.api.Events(evctx, func(e api.Event) error {
+				wait = backoffMin
+				switch e.Type {
+				case "TERMINATED", "RESIZED":
+					oursMu.Lock()
+					_, own := ours[e.Lease]
+					oursMu.Unlock()
+					if !own {
+						signal()
+					}
 				}
+				return nil
+			})
+			select {
+			case <-evctx.Done():
+				return
+			case <-time.After(jitter(wait)):
 			}
-			return nil
-		})
+			wait = min(2*wait, backoffMax)
+			signal() // what ended while it was closed was not heard
+		}
 	}()
 
 	done := make(chan ended)
@@ -450,8 +463,10 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 		return !host.CapacityShrunk && !host.BelowReserve
 	}
 	var suggestion int64 // asked at most once per pass
+	asked := false
 	suggest := func() int64 {
-		if suggestion == 0 {
+		if !asked {
+			asked = true
 			if av, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
 				suggestion = av.Suggest[d.kind].Memory
 			}
@@ -469,6 +484,11 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 		j := queue[i]
 		if j.afterNet {
 			if !recovered() {
+				// Later tasks may still be asked for past it. That cannot
+				// start more while the host is short: below the reserve
+				// line allocation is normally above the effective capacity
+				// too (capacity_shrunk), which subactld refuses, and that
+				// refusal ends the pass.
 				i++
 				continue
 			}
@@ -480,6 +500,12 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 			j.size = j.memory
 			if j.size == 0 {
 				j.size = suggest()
+			}
+			if j.size == 0 {
+				// No suggestion now (subactld did not answer, or has none):
+				// as if there were no room. It is asked again next pass.
+				i++
+				continue
 			}
 		}
 		if j.size >= refused {
