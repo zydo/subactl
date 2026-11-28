@@ -90,7 +90,10 @@ type Ledger struct {
 	// shrunkTopOnly: while capacity is shrunk, refuse only top-level
 	// leases and raises; a child lease, or a child's raise, comes out of
 	// an envelope already admitted and adds nothing to the top-level sum.
+	// Not while memory is below the reserve line: then the safety net is
+	// ending leases, and a new child would only be its next victim.
 	shrunkTopOnly bool
+	belowReserve  bool
 	leases        map[api.LeaseID]*node
 	leads         []*node // in creation order, finished ones included
 	now           func() time.Time
@@ -103,6 +106,20 @@ func (l *Ledger) SetShrunkTopOnly(v bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.shrunkTopOnly = v
+}
+
+// SetBelowReserve records whether the host's memory is below the reserve
+// line, as the safety net sees it.
+func (l *Ledger) SetBelowReserve(v bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.belowReserve = v
+}
+
+// childShrunkLocked reports whether a shrunk capacity refuses a child
+// lease or a child's raise now.
+func (l *Ledger) childShrunkLocked() bool {
+	return l.shrunkLocked() && (!l.shrunkTopOnly || l.belowReserve)
 }
 
 // New returns a ledger with the given effective capacity in bytes.
@@ -179,7 +196,7 @@ func (l *Ledger) Acquire(p Params) (api.Lease, error) {
 		if !ok || parent.state != api.StateRunning {
 			return api.Lease{}, reject(api.ReasonParentNotRunning, "parent %s is not running", p.Parent)
 		}
-		if l.shrunkLocked() && !l.shrunkTopOnly {
+		if l.childShrunkLocked() {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no new leases until it recovers")
 		}
 		if used := parent.childAlloc(nil) + parent.env.MemorySelf; used+e.Memory > parent.env.Memory {
@@ -373,7 +390,7 @@ func (l *Ledger) Resize(id api.LeaseID, p api.EnvelopePatch, usage int64) (api.L
 		return api.Lease{}, fmt.Errorf("ledger: invalid envelope: memory %d, memory_self %d", e.Memory, e.MemorySelf)
 	}
 	if e.Memory > n.env.Memory {
-		if l.shrunkLocked() && (n.parent == nil || !l.shrunkTopOnly) {
+		if (n.parent == nil && l.shrunkLocked()) || (n.parent != nil && l.childShrunkLocked()) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no raises until it recovers")
 		}
 		if n.parent == nil {

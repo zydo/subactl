@@ -407,6 +407,7 @@ func (m *Manager) safetyNet(h capacity.Host, usage map[api.LeaseID]int64) {
 	o.mu.Lock()
 	o.below = below
 	o.mu.Unlock()
+	m.led.SetBelowReserve(below)
 	if !below {
 		o.window = time.Time{}
 		return

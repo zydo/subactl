@@ -334,6 +334,16 @@ func TestCapacityShrunkTopOnly(t *testing.T) {
 	// The parent's own budget still holds.
 	_, err = l.Acquire(Params{ID: "kid3", Parent: "a", Envelope: env(8*gib, 0)})
 	wantReason(t, err, api.ReasonParentBudget)
+	// Below the reserve line the safety net is ending leases: children are
+	// refused again, as they would be by default.
+	l.SetBelowReserve(true)
+	_, err = l.Acquire(Params{ID: "kid4", Parent: "a", Envelope: env(gib, 0)})
+	wantReason(t, err, api.ReasonCapacityShrunk)
+	even := 3 * gib
+	_, err = l.Resize("kid", api.EnvelopePatch{Memory: &even}, 0)
+	wantReason(t, err, api.ReasonCapacityShrunk)
+	l.SetBelowReserve(false)
+	mustAcquire(t, l, "kid4", "a", env(gib, 0))
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
