@@ -7,7 +7,7 @@ how the runs were made and how far the conclusions reach.
 
 Main keeps the reports, READMEs and charts. The measurements (each run's
 summary, series, logs, audit log and agent transcripts, and the Parquet
-files) are on the [`bench-data` branch](https://github.com/zydo/subactl/tree/24fc28d6fb2901c6e441b8cbce4e5501b5a31374), pinned to the commit the
+files) are on the [`bench-data` branch](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a), pinned to the commit the
 reports were made from; `make bench-data` puts them here.
 
 This is round 4, the one the design's conclusions rest on. Beside it:

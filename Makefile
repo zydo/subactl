@@ -6,7 +6,7 @@ PKGS := ./... ./examples/mini-agent/...
 # the bench-data branch, pinned here to the commit the reports were made
 # from. This puts them under examples/mini-agent/bench/results, where
 # "bench report --in" reads them.
-BENCH_DATA := 24fc28d6fb2901c6e441b8cbce4e5501b5a31374
+BENCH_DATA := 9130d56d3319f212cf2ed3ac3812dd13bdabf85a
 bench-data:
 	git cat-file -e $(BENCH_DATA)^{commit} 2>/dev/null || git fetch origin bench-data
 	@# The reports, READMEs and charts are main's own; only the data comes in.
