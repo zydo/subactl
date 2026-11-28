@@ -289,12 +289,11 @@ func TestIntegrationF14Nesting(t *testing.T) {
 	}
 }
 
-// An agent keeps its user's supplementary groups, which is how it reaches
-// the daemon's socket, and can never gain privileges again: a setuid
-// program does not make it root.
+// An agent can never gain privileges again: a setuid program does not
+// make it root. (Which groups it keeps: TestIntegrationAgentGroups.)
 func TestIntegrationNoNewPrivileges(t *testing.T) {
 	e := newEnv(t)
-	id := e.run(e.op, 64*mib, `id -G > $SUBACTL_SCRATCH/groups; grep NoNewPrivs /proc/self/status > $SUBACTL_SCRATCH/nnp; (sudo -n id -u 2>&1; su -c "id -u" root </dev/null 2>&1) > $SUBACTL_SCRATCH/escalate; exec sleep 600`)
+	id := e.run(e.op, 64*mib, `grep NoNewPrivs /proc/self/status > $SUBACTL_SCRATCH/nnp; (sudo -n id -u 2>&1; su -c "id -u" root </dev/null 2>&1) > $SUBACTL_SCRATCH/escalate; exec sleep 600`)
 	read := func(name string) string {
 		var out string
 		eventually(t, 5*time.Second, "the agent wrote "+name, func() bool {
@@ -306,14 +305,6 @@ func TestIntegrationNoNewPrivileges(t *testing.T) {
 	}
 	if got := read("nnp"); !strings.HasSuffix(got, "1") {
 		t.Fatalf("no_new_privs is not set: %q", got)
-	}
-	u, _ := user.LookupId(strconv.Itoa(e.uid))
-	want, _ := u.GroupIds()
-	got := strings.Fields(read("groups"))
-	for _, g := range want {
-		if !slices.Contains(got, g) {
-			t.Errorf("the agent lost its group %s: has %v, its user has %v", g, got, want)
-		}
 	}
 	if out := read("escalate"); strings.Contains(out, "\n0") || strings.HasPrefix(out, "0") {
 		t.Fatalf("the agent became root: %q", out)
