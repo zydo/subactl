@@ -1406,3 +1406,40 @@ func ownOOMsOf(dir string) int64 {
 	}
 	return 0
 }
+
+// A spawn that fails, at any step, leaves no file descriptor open in the
+// daemon: not the output files, not the pipes, not the leaf.
+func TestIntegrationSpawnFailureLeaksNoFD(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	fds := func() int {
+		entries, _ := os.ReadDir("/proc/self/fd")
+		return len(entries)
+	}
+	for i, fail := range []struct {
+		what      string
+		dir       string
+		breakLeaf func(g string)
+	}{
+		{what: "the command cannot start", dir: "/nonexistent-dir"},
+		{what: "the leaf is gone", dir: "/", breakLeaf: func(g string) { _ = os.Remove(filepath.Join(g, "_self")) }},
+	} {
+		lease := api.LeaseID(fmt.Sprintf("ls_fdleak%02d", i))
+		g, err := e.be.Create(ctx, lease, backend.ACGroupRef{}, api.Envelope{Memory: 64 * mib})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fail.breakLeaf != nil {
+			fail.breakLeaf(filepath.Join(e.base, string(lease)))
+		}
+		before := fds()
+		_, err = e.be.Spawn(ctx, g, backend.Cmd{Argv: []string{"/bin/true"}, Dir: fail.dir, UID: e.uid})
+		if err == nil {
+			t.Fatalf("%s: spawn succeeded", fail.what)
+		}
+		if after := fds(); after != before {
+			t.Errorf("%s (%v): %d file descriptors before, %d after", fail.what, err, before, after)
+		}
+		_ = e.be.Destroy(ctx, g)
+	}
+}

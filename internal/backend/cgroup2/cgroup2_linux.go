@@ -351,12 +351,25 @@ func (b *Backend) Spawn(_ context.Context, g backend.ACGroup, c backend.Cmd) (ba
 	if err := os.Chown(scratch, c.UID, gid); err != nil {
 		return nil, err
 	}
+	// What the daemon keeps once the agent has started (the read ends of
+	// its pipes, the output files, a pty master) is closed here only if
+	// it does not start; everything else is closed on the way out.
+	var keep []*os.File
+	started := false
+	defer func() {
+		if !started {
+			for _, f := range keep {
+				f.Close()
+			}
+		}
+	}()
 	open := func(name string) (*os.File, error) {
 		f, err := os.OpenFile(filepath.Join(scratch, name), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o640)
-		if err == nil {
-			err = f.Chown(c.UID, gid)
+		if err != nil {
+			return nil, err
 		}
-		return f, err
+		keep = append(keep, f)
+		return f, f.Chown(c.UID, gid)
 	}
 	stdoutFile, err := open("stdout")
 	if err != nil {
@@ -364,25 +377,20 @@ func (b *Backend) Spawn(_ context.Context, g backend.ACGroup, c backend.Cmd) (ba
 	}
 	stderrFile, err := open("stderr")
 	if err != nil {
-		stdoutFile.Close()
 		return nil, err
 	}
 	// The agent writes into pipes; the daemon carries them to the files.
 	outR, stdout, err := os.Pipe()
 	if err != nil {
-		stdoutFile.Close()
-		stderrFile.Close()
 		return nil, err
 	}
+	keep = append(keep, outR)
+	defer stdout.Close() // the agent holds its own copies of the write ends
 	errR, stderr, err := os.Pipe()
 	if err != nil {
-		stdoutFile.Close()
-		stderrFile.Close()
-		outR.Close()
-		stdout.Close()
 		return nil, err
 	}
-	defer stdout.Close() // the agent holds its own copies of the write ends
+	keep = append(keep, errR)
 	defer stderr.Close()
 	leaf, err := os.Open(filepath.Join(dir, selfLeaf))
 	if err != nil {
@@ -420,28 +428,23 @@ func (b *Backend) Spawn(_ context.Context, g backend.ACGroup, c backend.Cmd) (ba
 		if err != nil {
 			return nil, fmt.Errorf("cgroup2: %w", err)
 		}
+		master = pair.Master
+		keep = append(keep, master)
 		slave, err := os.OpenFile(pair.Slave, os.O_RDWR|unix.O_NOCTTY, 0)
-		if err == nil {
-			err = os.Chown(pair.Slave, c.UID, gid)
-		}
 		if err != nil {
-			pair.Master.Close()
 			return nil, fmt.Errorf("cgroup2: pty slave: %w", err)
 		}
 		defer slave.Close()
-		master = pair.Master
+		if err := os.Chown(pair.Slave, c.UID, gid); err != nil {
+			return nil, fmt.Errorf("cgroup2: pty slave: %w", err)
+		}
 		cmd.Stdin, cmd.Stdout, cmd.Stderr = slave, slave, slave
 		cmd.SysProcAttr.Setctty = true // fd 0 becomes the controlling terminal
 	}
 	if err := cmd.Start(); err != nil {
-		if master != nil {
-			master.Close()
-		}
-		for _, f := range []*os.File{outR, errR, stdoutFile, stderrFile} {
-			f.Close()
-		}
 		return nil, fmt.Errorf("cgroup2: spawn in %s: %w", lease, err)
 	}
+	started = true
 	b.mu.Lock()
 	out := newOutput(b.limits[lease])
 	b.outputs[lease] = out
