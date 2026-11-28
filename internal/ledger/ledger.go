@@ -12,6 +12,7 @@ package ledger
 
 import (
 	"fmt"
+	"math"
 	"sync"
 	"time"
 
@@ -90,10 +91,13 @@ type Ledger struct {
 	// shrunkTopOnly: while capacity is shrunk, refuse only top-level
 	// leases and raises; a child lease, or a child's raise, comes out of
 	// an envelope already admitted and adds nothing to the top-level sum.
-	// Not while memory is below the reserve line: then the safety net is
-	// ending leases, and a new child would only be its next victim.
+	// Only as far as memory is really free, though: while capacity is
+	// shrunk, a child is admitted only if headroom, what the host has free
+	// above the reserve line, covers it, and each one admitted uses up
+	// headroom until the next reading. Otherwise the safety net would end
+	// each new child as soon as it grew.
 	shrunkTopOnly bool
-	belowReserve  bool
+	headroom      int64
 	leases        map[api.LeaseID]*node
 	leads         []*node // in creation order, finished ones included
 	now           func() time.Time
@@ -108,23 +112,33 @@ func (l *Ledger) SetShrunkTopOnly(v bool) {
 	l.shrunkTopOnly = v
 }
 
-// SetBelowReserve records whether the host's memory is below the reserve
-// line, as the safety net sees it.
-func (l *Ledger) SetBelowReserve(v bool) {
+// SetHeadroom records what the host has free above the reserve line, in
+// bytes, as it was just measured.
+func (l *Ledger) SetHeadroom(n int64) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.belowReserve = v
+	l.headroom = n
 }
 
 // childShrunkLocked reports whether a shrunk capacity refuses a child
-// lease or a child's raise now.
-func (l *Ledger) childShrunkLocked() bool {
-	return l.shrunkLocked() && (!l.shrunkTopOnly || l.belowReserve)
+// lease, or a child's raise, of size more bytes now. When it does not
+// while shrunk, the size is taken from headroom.
+func (l *Ledger) childShrunkLocked(more int64, dryRun bool) bool {
+	if !l.shrunkLocked() {
+		return false
+	}
+	if !l.shrunkTopOnly || l.headroom < more {
+		return true
+	}
+	if !dryRun {
+		l.headroom -= more
+	}
+	return false
 }
 
 // New returns a ledger with the given effective capacity in bytes.
 func New(effective int64) *Ledger {
-	return &Ledger{effective: effective, leases: map[api.LeaseID]*node{}, now: time.Now}
+	return &Ledger{effective: effective, leases: map[api.LeaseID]*node{}, now: time.Now, headroom: math.MaxInt64}
 }
 
 func (l *Ledger) allocatedLocked(except *node) int64 {
@@ -196,7 +210,7 @@ func (l *Ledger) Acquire(p Params) (api.Lease, error) {
 		if !ok || parent.state != api.StateRunning {
 			return api.Lease{}, reject(api.ReasonParentNotRunning, "parent %s is not running", p.Parent)
 		}
-		if l.childShrunkLocked() {
+		if l.childShrunkLocked(e.Memory, p.DryRun) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no new leases until it recovers")
 		}
 		if used := parent.childAlloc(nil) + parent.env.MemorySelf; used+e.Memory > parent.env.Memory {
@@ -390,7 +404,7 @@ func (l *Ledger) Resize(id api.LeaseID, p api.EnvelopePatch, usage int64) (api.L
 		return api.Lease{}, fmt.Errorf("ledger: invalid envelope: memory %d, memory_self %d", e.Memory, e.MemorySelf)
 	}
 	if e.Memory > n.env.Memory {
-		if (n.parent == nil && l.shrunkLocked()) || (n.parent != nil && l.childShrunkLocked()) {
+		if (n.parent == nil && l.shrunkLocked()) || (n.parent != nil && l.childShrunkLocked(e.Memory-n.env.Memory, false)) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no raises until it recovers")
 		}
 		if n.parent == nil {

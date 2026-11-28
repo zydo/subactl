@@ -334,16 +334,23 @@ func TestCapacityShrunkTopOnly(t *testing.T) {
 	// The parent's own budget still holds.
 	_, err = l.Acquire(Params{ID: "kid3", Parent: "a", Envelope: env(8*gib, 0)})
 	wantReason(t, err, api.ReasonParentBudget)
-	// Below the reserve line the safety net is ending leases: children are
-	// refused again, as they would be by default.
-	l.SetBelowReserve(true)
-	_, err = l.Acquire(Params{ID: "kid4", Parent: "a", Envelope: env(gib, 0)})
+	// Children are admitted only as far as memory is really free above
+	// the reserve line, and each uses up that headroom until the next
+	// reading: with 1.5G free, one 1G child fits, a second does not.
+	l.SetHeadroom(gib + gib/2)
+	mustAcquire(t, l, "kid4", "a", env(gib, 0))
+	_, err = l.Acquire(Params{ID: "kid5", Parent: "a", Envelope: env(gib, 0)})
 	wantReason(t, err, api.ReasonCapacityShrunk)
-	even := 3 * gib
+	even := 3 * gib // a raise of 1G from kid's 2G
 	_, err = l.Resize("kid", api.EnvelopePatch{Memory: &even}, 0)
 	wantReason(t, err, api.ReasonCapacityShrunk)
-	l.SetBelowReserve(false)
-	mustAcquire(t, l, "kid4", "a", env(gib, 0))
+	// Below the reserve line nothing is free: children are refused, as by
+	// default, however the safety net's count stands.
+	l.SetHeadroom(-gib)
+	_, err = l.Acquire(Params{ID: "kid5", Parent: "a", Envelope: env(1, 0)})
+	wantReason(t, err, api.ReasonCapacityShrunk)
+	l.SetHeadroom(2 * gib)
+	mustAcquire(t, l, "kid5", "a", env(gib, 0))
 	if err := l.Check(); err != nil {
 		t.Fatal(err)
 	}
