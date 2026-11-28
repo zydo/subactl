@@ -4,6 +4,9 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"math/rand/v2"
+	"regexp"
+	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
@@ -350,4 +353,36 @@ func TestDispatchWaitsOutTheSafetyNet(t *testing.T) {
 			t.Errorf("net: %+v", r)
 		}
 	})
+}
+
+// AC1.5: labels are unique, without case, and safe for any list of tasks.
+func TestTaskLabelsUnique(t *testing.T) {
+	pieces := []string{"foo", "Foo", "foo-2", "foo-3", "FOO-2", "a/b", "a-b", "a b", ".x", "-", "",
+		"x-00000000", strings.Repeat("y", 45), strings.Repeat("y", 40), "über", "t-2-2"}
+	safe := regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
+	r := rand.New(rand.NewPCG(1, 2))
+	for range 2000 {
+		tasks := make([]string, 1+r.IntN(12))
+		for i := range tasks {
+			tasks[i] = pieces[r.IntN(len(pieces))]
+			if r.IntN(3) == 0 {
+				tasks[i] += pieces[r.IntN(len(pieces))]
+			}
+		}
+		labels := taskLabels(tasks)
+		seen := map[string]bool{}
+		for i, l := range labels {
+			low := strings.ToLower(l)
+			if seen[low] {
+				t.Fatalf("label %q repeats for %q", l, tasks)
+			}
+			seen[low] = true
+			if l != "" && (!safe.MatchString(l) || strings.HasPrefix(l, ".")) {
+				t.Fatalf("unsafe label %q for task %q", l, tasks[i])
+			}
+		}
+	}
+	if got := taskLabels([]string{"foo", "foo", "foo-2"}); got[0] != "foo" || got[1] != "foo-2" || got[2] == "foo-2" {
+		t.Errorf("foo, foo, foo-2: %q", got)
+	}
 }

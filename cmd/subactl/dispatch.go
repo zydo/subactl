@@ -597,11 +597,13 @@ func taskArgv(argv []string, task string) []string {
 var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
 
 // taskLabels names each task's result file: the task itself when it is a
-// short, safe name, otherwise a shortened form with a hash; repeated
-// tasks are numbered.
+// short, safe name, otherwise a shortened form with a hash. A label
+// already taken, by a repeated task or by one whose own name looks like a
+// numbered repeat, gets the first free number. Labels are compared
+// without case, as macOS compares file names.
 func taskLabels(tasks []string) []string {
 	out := make([]string, len(tasks))
-	seen := map[string]int{}
+	taken := map[string]bool{}
 	for i, t := range tasks {
 		l := unsafeChars.ReplaceAllString(t, "-")
 		if l != t || len(l) > 40 || strings.HasPrefix(l, ".") {
@@ -609,12 +611,12 @@ func taskLabels(tasks []string) []string {
 			h.Write([]byte(t))
 			l = fmt.Sprintf("%s-%08x", strings.Trim(l[:min(len(l), 32)], "-."), h.Sum32())
 		}
-		if n := seen[l]; n > 0 {
-			out[i] = fmt.Sprintf("%s-%d", l, n+1)
-		} else {
-			out[i] = l
+		label := l
+		for n := 2; taken[strings.ToLower(label)]; n++ {
+			label = fmt.Sprintf("%s-%d", l, n)
 		}
-		seen[l]++
+		taken[strings.ToLower(label)] = true
+		out[i] = label
 	}
 	return out
 }
