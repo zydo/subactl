@@ -470,13 +470,21 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 		return !host.CapacityShrunk && !host.BelowReserve
 	}
 	// The parent's room and the suggestion, asked at most once per pass.
+	// ours is what this dispatch held when it was asked: its running
+	// children, and what this pass had already admitted, which the
+	// answer counts too.
 	var av *api.Available
+	var ours int64
 	asked := false
 	room := func() *api.Available {
 		if !asked {
 			asked = true
 			if a, err := d.api.Available(ctx, d.parentOrSelf(), d.kind); err == nil {
 				av = &a
+				ours = held
+				for _, s := range started {
+					ours += s.ls.Envelope.Memory
+				}
 			}
 		}
 		return av
@@ -549,13 +557,13 @@ func (a *admission) pass(ctx context.Context, queue []*job, running int, held in
 				// hold the room, maybe for good: after --head-wait of that
 				// it is given up.
 				if r := room(); r != nil {
-					others := max(0, r.MemoryAllocated-held)
+					others := max(0, r.MemoryAllocated-ours)
 					if j.size > r.MemoryLimit-r.MemorySelf-others {
 						if a.since.IsZero() {
 							a.since = time.Now()
 						} else if until, _ := a.deadline(); !time.Now().Before(until) {
 							j.attempts++
-							j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, a.unschedulable(j, *r, held)
+							j.result.Attempts, j.result.Termination, j.result.Error = j.attempts, nil, a.unschedulable(j, *r, ours)
 							queue = slices.Delete(queue, 0, 1)
 							finish(j)
 							refused = int64(math.MaxInt64) // the next head is asked for afresh

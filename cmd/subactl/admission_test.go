@@ -646,3 +646,29 @@ func TestDispatchHeldFollowsGrowth(t *testing.T) {
 		}
 	})
 }
+
+// What a pass admits before the head is refused counts as ours: the
+// parent's answer already includes it, so it must not be taken for other
+// leases' and start the head's timer.
+func TestDispatchHeadWaitCountsThisPass(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		m := newModel(10 * gb)
+		m.hold(3*gb, time.Hour) // a sibling: 7G is left for this dispatch
+		d := modelDispatcher(t, m, gb, 0)
+		d.headWait = time.Minute
+		queue := []*job{
+			{idx: 0, task: "a", label: "a", memory: gb, result: taskResult{Task: "a"}},
+			{idx: 1, task: "b", label: "b", memory: gb, result: taskResult{Task: "b"}},
+			// Fits once a and b end: 10G - 3G of the sibling's.
+			{idx: 2, task: "big", label: "big", memory: 7 * gb, result: taskResult{Task: "big"}},
+		}
+		a := admission{d: d, head: -1}
+		queue, started := a.pass(t.Context(), queue, 0, 0, func(*job) {})
+		if len(started) != 2 || len(queue) != 1 || queue[0].task != "big" {
+			t.Fatalf("the pass started %d and left %d; want a and b started, big waiting", len(started), len(queue))
+		}
+		if !a.since.IsZero() {
+			t.Error("the head's timer started, though it fits once this pass's own admissions end")
+		}
+	})
+}
