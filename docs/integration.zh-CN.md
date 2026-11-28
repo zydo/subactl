@@ -30,6 +30,8 @@ subactl run -it --memory 16G -- codex
 - 会话结束时，不管怎么结束（你退出、它崩溃、终端关闭），它启动的一切都会被回收；
 - `subactl top` 和 `subactl trace LEASE --tree` 显示内存用在了哪里。
 
+停在额度上限处等待的会话并没有结束：像 `claude` 这样的 agent 会停在提示符处，它启动的东西继续在 lead 的上限之内运行，直到你退出它，那时才会被回收。
+
 得不到的是：每个子 agent 各自的上限。那需要 harness 通过 subactl 启动每个子 agent。
 
 ## 通过 subactl 启动子 agent

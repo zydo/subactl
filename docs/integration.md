@@ -51,6 +51,10 @@ What you get:
   terminal closes), everything it started is gone;
 - `subactl top` and `subactl trace LEASE --tree` show what used the memory.
 
+A session that waits at a usage limit has not ended: an agent such as
+`claude` stays at its prompt, and what it started keeps running, inside
+the lead's limit, until you quit it. Only then is it reaped.
+
 What you do not get: limits per subagent. Those need the harness to start
 each subagent through subactl.
 
