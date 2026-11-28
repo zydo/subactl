@@ -451,7 +451,7 @@ func ablation(groups []GroupData) string {
 	}
 	var s strings.Builder
 	s.WriteString("\n## Ablation: what subactl adds over simpler isolation\n\n")
-	s.WriteString("Mean, and the range over the runs in brackets.\n\n| group | completion | cap hits | processes left | memory left in the cgroup | of it anonymous | subtasks lost |\n| --- | --- | --- | --- | --- | --- | --- |\n")
+	s.WriteString("Mean, and the range over the runs in brackets. Subtasks lost are not directly comparable between A3 or A4 and B or C: at a worker's limit A3 and A4 lose one `_self` leaf, the kernel's victim, which may be a fixer's, and the worker goes on; B and C end the lease whose limit was hit with its subtree (413, its children 502).\n\n| group | completion | cap hits | processes left | memory left in the cgroup | of it anonymous | subtasks lost |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	cell := func(g *GroupData, f func(Summary) float64, format string) string {
 		lo, hi := math.Inf(1), math.Inf(-1)
 		for _, r := range g.Runs {

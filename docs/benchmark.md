@@ -244,6 +244,13 @@ BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \
   examples/mini-agent/scenarios/radix-llm-planner.yaml 5 /tmp/bench/L
 ```
 
+A3 and A4 lose work differently from B when a worker reaches its limit.
+In A3 and A4 the kernel ends one `_self` leaf, the one holding the process
+it chose, which may be a fixer's, and the rest of the worker's subtree
+goes on. In B the lease whose limit was reached ends with its whole
+subtree (413, its children 502). Lost work, counted in subtasks redone,
+is therefore not directly comparable between them.
+
 The other scenarios are `radix-real.yaml` (a real model as lead and
 workers, eight packages), `radix-h4.yaml` (round 5's interference),
 `radix-llm-planner-informed.yaml` and `radix-smoke.yaml`.

@@ -156,4 +156,6 @@ BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \
   examples/mini-agent/scenarios/radix-llm-planner.yaml 5 /tmp/bench/L
 ```
 
+worker 用到上限时，A3、A4 丢失工作的方式与 B 不同。在 A3、A4 里，内核只结束一个 `_self` 叶子，即装着它选中的那个进程的叶子，可能是某个 fixer 的，worker 子树的其余部分继续运行。在 B 里，用到上限的那一层 lease 连同整个子树一起结束（413，它的子 lease 是 502）。因此，按重做的子任务数计的“丢失的工作”在它们之间不能直接比较。
+
 其他场景有 `radix-real.yaml`（真实模型担任 lead 和 worker，八个包）、`radix-h4.yaml`（第五轮的干扰）、`radix-llm-planner-informed.yaml` 和 `radix-smoke.yaml`。
