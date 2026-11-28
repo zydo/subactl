@@ -292,7 +292,7 @@ func (m *Manager) Host() api.Host {
 	}
 	if m.cfg.Host != nil {
 		m.obs.mu.Lock()
-		h.MemTotal, h.External = m.obs.host.Total, m.obs.external
+		h.MemTotal, h.External, h.BelowReserve = m.obs.host.Total, m.obs.external, m.obs.below
 		m.obs.mu.Unlock()
 	}
 	return h

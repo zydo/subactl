@@ -61,7 +61,9 @@ type observer struct {
 	host     capacity.Host
 	external int64
 	shrunk   bool
-	net      capacity.Net
+	// below is whether the net sees memory below the reserve line.
+	below bool
+	net   capacity.Net
 	// window is when the planner's grace period ends; zero when the net is
 	// not tripped.
 	window  time.Time
@@ -401,7 +403,11 @@ func (m *Manager) setGuard(h capacity.Host, external int64) {
 func (m *Manager) safetyNet(h capacity.Host, usage map[api.LeaseID]int64) {
 	o := m.obs
 	now := time.Now()
-	if !o.net.Observe(h.Available, m.cfg.Reserve) {
+	below := o.net.Observe(h.Available, m.cfg.Reserve)
+	o.mu.Lock()
+	o.below = below
+	o.mu.Unlock()
+	if !below {
 		o.window = time.Time{}
 		return
 	}

@@ -405,6 +405,10 @@ components:
           type: integer
         capacity_shrunk:
           type: boolean
+          description: Allocation exceeds effective capacity; new leases and raises are refused until it recovers.
+        below_reserve:
+          type: boolean
+          description: Available memory is below the reserve line; the safety net may end leases (503) until it recovers.
         capabilities:
           $ref: '#/components/schemas/Capabilities'
     Envelope:

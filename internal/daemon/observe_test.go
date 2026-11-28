@@ -291,6 +291,9 @@ func TestSafetyNet(t *testing.T) {
 			if d := time.Since(began); d < 2*time.Second || d > 4*time.Second {
 				t.Fatalf("the warning came after %v; it needs three readings in a row", d)
 			}
+			if !w.m.Host().BelowReserve {
+				t.Fatal("the host view does not say it is below the reserve line")
+			}
 			// H4: the planner hears before anything is terminated.
 			term := w.next(telemetry.EventTerminated, 10*time.Second)
 			if d := time.Since(began); d < 7*time.Second || d > 10*time.Second {
@@ -302,6 +305,9 @@ func TestSafetyNet(t *testing.T) {
 			}
 			// Available is now 9, above the line: nobody else goes.
 			w.none(telemetry.EventTerminated, 60*time.Second)
+			if w.m.Host().BelowReserve {
+				t.Fatal("the host view still says it is below the reserve line")
+			}
 			for _, id := range []api.LeaseID{tr.a, tr.a1, tr.b, tr.b1} {
 				if w.state(id) != api.StateRunning {
 					t.Fatalf("%s was terminated too", id)

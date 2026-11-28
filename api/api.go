@@ -83,15 +83,18 @@ type Capabilities struct {
 
 // Host is the machine-wide view returned by GET /v1/host. Sizes are bytes.
 type Host struct {
-	Backend           string       `json:"backend"`
-	MemBasis          MemBasis     `json:"mem_basis"`
-	MemTotal          int64        `json:"mem_total"`
-	Reserve           int64        `json:"reserve"`
-	External          int64        `json:"external"`
-	EffectiveCapacity int64        `json:"effective_capacity"`
-	Allocated         int64        `json:"allocated"`
-	CapacityShrunk    bool         `json:"capacity_shrunk"`
-	Capabilities      Capabilities `json:"capabilities"`
+	Backend           string   `json:"backend"`
+	MemBasis          MemBasis `json:"mem_basis"`
+	MemTotal          int64    `json:"mem_total"`
+	Reserve           int64    `json:"reserve"`
+	External          int64    `json:"external"`
+	EffectiveCapacity int64    `json:"effective_capacity"`
+	Allocated         int64    `json:"allocated"`
+	CapacityShrunk    bool     `json:"capacity_shrunk"`
+	// BelowReserve is true while the host's available memory is below the
+	// reserve line, when the safety net may end leases (503).
+	BelowReserve bool         `json:"below_reserve"`
+	Capabilities Capabilities `json:"capabilities"`
 }
 
 // Envelope is the per-dimension ceiling of a lease. Memory figures are bytes,
