@@ -62,7 +62,7 @@ type Backend struct {
 	mu     sync.Mutex
 	groups map[api.LeaseID]*group
 	// left is what the membership file said a previous daemon left behind.
-	left map[api.LeaseID][]int
+	left map[api.LeaseID]members
 	// scanned is when the process table was last read.
 	scanned time.Time
 }
@@ -72,11 +72,36 @@ func New(cfg Config) (*Backend, error) {
 	if err := os.MkdirAll(filepath.Join(cfg.StateDir, "scratch"), 0o755); err != nil {
 		return nil, fmt.Errorf("darwinmon: %w", err)
 	}
-	b := &Backend{cfg: cfg, groups: map[api.LeaseID]*group{}, left: map[api.LeaseID][]int{}}
+	b := &Backend{cfg: cfg, groups: map[api.LeaseID]*group{}, left: map[api.LeaseID]members{}}
 	if data, err := os.ReadFile(b.membersFile()); err == nil {
-		_ = json.Unmarshal(data, &b.left)
+		b.left = readMembers(data)
 	}
 	return b, nil
+}
+
+// members is one acgroup's entry in the membership file: its processes,
+// and the process groups they made. The groups matter: a process that was
+// started, in one of them, after the last scan, and whose parent has
+// already exited, is found by its group alone.
+type members struct {
+	Pids  []int `json:"pids"`
+	Pgids []int `json:"pgids,omitempty"`
+}
+
+// readMembers parses the membership file. A file from an earlier version
+// lists only the pids of each acgroup.
+func readMembers(data []byte) map[api.LeaseID]members {
+	out := map[api.LeaseID]members{}
+	if json.Unmarshal(data, &out) == nil {
+		return out
+	}
+	var pidsOnly map[api.LeaseID][]int
+	if json.Unmarshal(data, &pidsOnly) == nil {
+		for id, pids := range pidsOnly {
+			out[id] = members{Pids: pids}
+		}
+	}
+	return out
 }
 
 func (b *Backend) membersFile() string { return filepath.Join(b.cfg.StateDir, "darwin-members.json") }
@@ -164,11 +189,16 @@ func (b *Backend) scanLocked() error {
 
 // saveLocked writes the members to disk, for the next daemon's cleanup.
 func (b *Backend) saveLocked() {
-	out := map[api.LeaseID][]int{}
+	out := map[api.LeaseID]members{}
 	for id, g := range b.groups {
+		var m members
 		for pid := range g.pids {
-			out[id] = append(out[id], pid)
+			m.Pids = append(m.Pids, pid)
 		}
+		for pgid := range g.pgids {
+			m.Pgids = append(m.Pgids, pgid)
+		}
+		out[id] = m
 	}
 	if data, err := json.Marshal(out); err == nil {
 		_ = os.WriteFile(b.membersFile(), data, 0o600)
@@ -481,15 +511,18 @@ func (b *Backend) List(context.Context) ([]backend.ACGroupRef, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	var out []backend.ACGroupRef
-	for lease, pids := range b.left {
+	for lease, m := range b.left {
 		g := &group{lease: lease, pids: map[int]bool{}, pgids: map[int]bool{}}
-		for _, pid := range pids {
+		for _, pid := range m.Pids {
 			g.pids[pid] = true
+		}
+		for _, pgid := range m.Pgids {
+			g.pgids[pgid] = true
 		}
 		b.groups[lease] = g
 		out = append(out, g.Ref())
 	}
-	b.left = map[api.LeaseID][]int{}
+	b.left = map[api.LeaseID]members{}
 	return out, nil
 }
 

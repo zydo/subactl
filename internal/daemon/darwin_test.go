@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -237,9 +238,18 @@ func TestDarwinFailClosed(t *testing.T) {
 	e := newDarwinEnv(t)
 	lead := e.run(e.op, api.Envelope{Memory: 256 * dmib}, "(nohup sleep 31405 >/dev/null 2>&1 &); exec sleep 31405")
 	e.run(node(lead), api.Envelope{Memory: 64 * dmib}, "exec sleep 31405")
+	// All three are members, the orphan included: a count of members
+	// alone can be met while the subshell that starts it is still there.
 	soon(t, 5*time.Second, "the old tree runs and its members are recorded", func() bool {
-		ls, err := e.m.Get(context.Background(), e.op, lead)
-		return sleeping("31405") == 3 && err == nil && ls.Usage != nil && ls.Usage.Pids >= 3
+		out, _ := exec.Command("pgrep", "-f", "^sleep 31405$").Output()
+		pids := strings.Fields(string(out))
+		for _, p := range pids {
+			pid, _ := strconv.Atoi(p)
+			if _, err := e.be.Identify(context.Background(), pid); err != nil {
+				return false
+			}
+		}
+		return len(pids) == 3
 	})
 	e.m.abandoned.Store(true) // the daemon is gone without a word
 	e.stop()
@@ -320,4 +330,39 @@ func TestDarwinTopProcs(t *testing.T) {
 	if term.Code != api.CodeOOMLeaseLimit || len(got) == 0 || got[0].Name != "perl" {
 		t.Fatalf("ended with %d, evidence %+v", term.Code, term.Evidence)
 	}
+}
+
+// Fail-closed by process group: a process the previous daemon never saw,
+// whose parent is gone, is still found and killed when it sits in a
+// process group that daemon recorded. So is a membership file from an
+// earlier version, which lists pids alone.
+func TestDarwinFailClosedByProcessGroup(t *testing.T) {
+	e := newDarwinEnv(t)
+	e.stop()
+	e.m.Shutdown()
+	start := func() int {
+		cmd := exec.Command("sleep", "31406")
+		cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		go cmd.Wait()
+		return cmd.Process.Pid
+	}
+	pgLeader := start()
+	byPid := start()
+	file := filepath.Join(e.state, "darwin-members.json")
+	for _, data := range []string{
+		fmt.Sprintf(`{"ls_00000001":{"pids":[],"pgids":[%d]}}`, pgLeader),
+		fmt.Sprintf(`{"ls_00000002":[%d]}`, byPid), // the earlier format
+	} {
+		if err := os.WriteFile(file, []byte(data), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		e.start()
+		e.stop()
+		e.m.Shutdown()
+	}
+	soon(t, 5*time.Second, "both are killed", func() bool { return sleeping("31406") == 0 })
+	e.start()
 }
