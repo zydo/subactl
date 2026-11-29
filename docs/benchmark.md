@@ -137,6 +137,72 @@ machines are described in [testing.md](testing.md). Each row is a group's
 mean or range over its runs. The benchmark runs on Linux only: its chamber
 is a cgroup.
 
+### What subactl adds over a cgroup and a cap
+
+Round 7 (five runs per group, [runs and reports](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)) sets subactl
+against what a harness can build without it. Groups A, A2 and C are
+earlier runs kept for reference, B is round 4's; every other group ran
+on one machine in one day, from the commits the round's
+[README](../examples/mini-agent/bench/results/round-7/README.md) names.
+
+**On the same machine** (radix.yaml): the choice a user has on one 12GiB
+machine.
+
+| group | packages done | chamber cap hits | processes left | subtasks lost | workers at once, mean / most |
+| --- | --- | --- | --- | --- | --- |
+| A, no isolation | 4% | every run | up to 116 | 1–31 | – |
+| A2, a cap of four, process-group kills | 37% (31–41) | 116,587–212,865 a run | 0–46 | 3–4 | – |
+| A4, a nested cgroup per worker, a cap of three | 68% (67–69) | 0 | 0 | 1–3 | 1.8 / 3 |
+| B-max, subactl, the lead given the chamber | 56% (54–57) | 0 | 0 | 16–19 | 1.5 / 2 |
+| C-max, the same with suggested envelopes | 67% (67–69) | 0 | 0 | 21–43 | 2.0 / 4 |
+
+**A4 beats B-max on radix.yaml, by 12 points; it does not beat C-max**,
+whose range is the same as A4's. **On radix-h4.yaml A4 beats B-max**:
+68% (67–69) against 36% (30–39). A4 filled the chamber 1 to 9 times a run
+there, B-max never, with at most one safety-net kill a run, each after a
+warning.
+
+A2, a cap alone, already gets 90% of A's → B's gain in completion (from
+4% to 37%, against B's 41%), and 52% of the gain to C-max. What it does
+not get is the rest: it fills the chamber every run and leaves up to 46
+processes behind. So subactl's claim on this task is no cap hits, nothing
+left behind and an end code for every lease, not more completion than a
+cgroup per worker: with suggested envelopes it matches one, with fixed
+envelopes it does less, and under heavy interference it trades work for
+never letting the machine run out.
+
+**Taking the gap apart** (radix.yaml unless noted):
+
+| comparison | what it isolates | packages done |
+| --- | --- | --- |
+| B against B-max | the scenario's 9GiB lead envelope, and children refused while the capacity is shrunk | 41% → 56% |
+| A4b against B-max, both at most two workers | admission by memory against a static cap on the same slots | 47% against 56% |
+| A4 against B-max | the third worker: subactl's 1.8GiB reserve leaves 10.2GiB, and three 3.5GiB workers need 10.5GiB; and the headroom rule below | 68% against 56% |
+| B-victim against B-max | ending only the kernel's victim at a limit (`--on-limit victim`) | 57% (54–59) against 56%, with as much work lost (16–22 subtasks against 16–19): no change |
+
+Two findings came out of these runs and are now experimental daemon
+flags:
+
+- **A shrunk capacity stopped whole trees.** While allocation exceeds
+  the effective capacity, subactld refused every new lease, children
+  inside an envelope already given included. Every round-4 B run stopped
+  starting workers for as long as the interference lasted, and B-max's
+  first run, whose lead held the whole capacity, started none at all.
+  `subactld --shrunk-refuses top` refuses only top-level requests then,
+  and admits a child only as far as measured free memory above the
+  reserve line covers its envelope. A first version without that check
+  let the safety net end 47 to 50 leases in a radix-h4 run, and with the
+  check B-max completed 56% where it had completed 66%. Both are on
+  bench-data, marked void.
+- **Ending only the victim at a limit changed nothing here.** subactld
+  ends the lease whose limit was hit with its subtree (413, 502);
+  `subactld --on-limit victim` ends only the kernel's victim. B-victim
+  completed as much as B-max and lost as much work: most limits hit are a
+  worker's own, and then the victim is the worker either way. The
+  subtasks-lost column does not compare A4 with B-max or C-max: the A
+  groups have no termination codes, and count only what the harness
+  killed.
+
 ### Round 4: the comparison (five runs per group)
 
 | group | packages done | processes left | chamber cap hit |

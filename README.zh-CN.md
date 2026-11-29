@@ -54,17 +54,19 @@ subactld 保留一部分内存（**预留线**）从不分配出去，留给系�
 
 ## 效果如何
 
-subactl 是对着一个基准测试开发的：一个精简的 multi-agent harness 把 [radix-ui/primitives](https://github.com/radix-ui/primitives) 组件库升级到 React 19，每个包一个 worker，每个 worker 起自己的 dev server 和浏览器，在一台物理 Linux 机器上 12GiB 的“爆炸舱”里运行。简要结果：
+subactl 是对着一个基准测试开发的：一个精简的 multi-agent harness 把 [radix-ui/primitives](https://github.com/radix-ui/primitives) 组件库升级到 React 19，每个包一个 worker，每个 worker 起自己的 dev server 和浏览器，在一台物理 Linux 机器上 12GiB 的“爆炸舱”里运行。第七轮把 subactl 和不用它的 harness 能做到的做法，放在同一台机器上比较（[运行数据](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)）：
 
-| | 完成的包 | 残留进程 | 舱内存耗尽 |
+| | 完成的包 | 舱内存耗尽 | 残留进程 |
 | --- | --- | --- | --- |
-| 不用 subactl | 4% | 每次最多 116 个 | 每次都发生 |
-| subactl，固定配额 | 41% | 从未有过 | 从未发生 |
-| subactl，建议配额 | 53% | 从未有过 | 从未发生 |
+| 不做隔离 | 4% | 每次都发生 | 每次最多 116 个 |
+| 最多四个 worker，结束时杀进程组 | 37% | 每次 11.7 万到 21.3 万次 | 每次最多 46 个 |
+| 每个 worker 一个 cgroup，最多三个 | 68% | 从未发生 | 没有 |
+| subactl，固定配额 | 56% | 从未发生 | 没有 |
+| subactl，建议配额 | 67% | 从未发生 | 没有 |
 
-换成真实模型来干活而不是剧本，结论一样：两种情况都完成了全部的包，但不用 subactl 时每次都留下 84 到 153 个进程、撑满了舱；用了 subactl 一次都没有。实验前设定的四个假设中，一个成立，两个被否证，一个在固定配额下成立、在建议配额下不成立；细节（包括没奏效的部分）见 [docs/benchmark.zh-CN.md](docs/benchmark.zh-CN.md)。
+舱的 75% 被别的东西占走时（radix-h4），cgroup 加上限仍完成了 68%，但每次撑满舱 1 到 9 次；固定配额的 subactl 完成了 36%，一次也没有撑满。
 
-上表比较的对象是完全不做隔离。与更简单的隔离方式对比的消融实验正在进行，最初的数字对 subactl 不利。每个 worker 一个嵌套 cgroup、用相同的配额、在整个舱上静态限制最多三个 worker（A4 组），前两次运行各完成了 68.5%，从未撑满舱，也没有留下任何东西（[临时运行数据](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)）。差距的一部分来自预算不同：B 的 worker 共用场景里 9GiB 的 lead 配额。给 subactl 的 lead 整个舱、以及撞限时只结束内核选中的受害者的那几组，正在运行，用来把其余部分分开。这些组跑完后会替换这张表。
+所以，subactl 比每个 worker 一个 cgroup 多带来的，不是做完更多的工作：用建议配额时，它在这个任务上做得一样多；用固定配额时做得更少；在很大的外部压力下，它用少做工作换来机器绝不耗尽内存。它多带来的是：机器绝不耗尽内存；不论进程是怎么启动的，都不会有东西残留；每个 lease 的结束都有终止码和原因；在结束任何东西之前，planner 都会先得到通知。单看完成率，单靠上限就能走完从不做隔离到第四轮 subactl（场景的 9GiB lead，41%）这段路的 90%，到上表中 subactl 固定配额的 64%，到建议配额的 52%；但它会留下进程，并且每次都撑满舱。细节、差距是怎么一步步拆开的、以及没奏效的部分，见 [docs/benchmark.zh-CN.md](docs/benchmark.zh-CN.md#subactl-比-cgroup-加上限多带来什么)。
 
 ## 文档
 

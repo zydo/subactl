@@ -100,31 +100,32 @@ subactl is developed against a benchmark: a minimal multi-agent harness
 upgrading the [radix-ui/primitives](https://github.com/radix-ui/primitives)
 component library to React 19, one worker per package, each with its own
 dev server and browser, run in a 12GiB "blast chamber" on a physical
-Linux machine. In short:
+Linux machine. Round 7 sets subactl against what a harness can do
+without it, on the same machine ([runs](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)):
 
-| | packages done | processes left behind | chamber out of memory |
+| | packages done | chamber out of memory | processes left behind |
 | --- | --- | --- | --- |
-| without subactl | 4% | up to 116 per run | in every run |
-| subactl, fixed envelopes | 41% | none, ever | never |
-| subactl, suggested envelopes | 53% | none, ever | never |
+| no isolation | 4% | in every run | up to 116 per run |
+| a cap of four workers, process-group kills | 37% | 117k to 213k times per run | up to 46 per run |
+| a cgroup per worker, a cap of three | 68% | never | none |
+| subactl, fixed envelopes | 56% | never | none |
+| subactl, suggested envelopes | 67% | never | none |
 
-With a real model doing the work instead of the script, the same: all
-packages done either way, but without subactl every run left 84 to 153
-processes and filled the chamber, and with it none did. Of the four
-hypotheses set before the runs, one held, two were refuted, and one held
-for fixed envelopes and failed for suggested ones; the details, including
-what did not work, are in [docs/benchmark.md](docs/benchmark.md).
+With 75% of the chamber taken by something else (radix-h4), the cgroups
+and the cap still completed 68% but filled the chamber 1 to 9 times a
+run; subactl with fixed envelopes completed 36% and never filled it.
 
-The comparison above is with no isolation at all. An ablation against
-simpler isolation is running now, and its first numbers go against
-subactl. A nested cgroup per worker with the same envelopes and a static
-cap of three workers on the whole chamber (group A4) completed 68.5%
-in each of its first two runs, never filled the chamber and left nothing
-behind ([provisional runs](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)). Part of the gap is a difference in
-budget: B's workers share the scenario's 9GiB lead envelope. Groups that
-give subactl's lead the whole chamber, and that end only the kernel's
-victim at a limit, are running to separate the rest. This table is
-replaced when they finish.
+So what subactl adds over a cgroup per worker is not more work done: with
+suggested envelopes it does as much on this task, with fixed ones less,
+and under heavy outside pressure it trades work for never letting the
+machine run out. What it adds is that the machine never runs out, nothing
+is left behind however a process was started, every lease's end has a
+code and a reason, and the planner is told before anything is ended. A
+cap alone gets 90% of the way in completion from no isolation to round
+4's subactl with the scenario's 9GiB lead (41%), 64% of the way to
+subactl's fixed envelopes above and 52% to its suggested ones, but it
+leaves processes behind and fills the chamber every run. The details, how the gap was taken apart, and what
+did not work are in [docs/benchmark.md](docs/benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap).
 
 ## Documentation
 

@@ -23,18 +23,24 @@ capacity it can guarantee?
 - The planner model was limited by dispatch speed, not memory (group L:
   11 to 35 workers a run against 80 to 95). Overselling does nothing for
   it; `subactl dispatch` addresses it.
-- *Provisional until the ablation finishes* (runs on
-  [bench-data](https://github.com/zydo/subactl/tree/9130d56d3319f212cf2ed3ac3812dd13bdabf85a/provisional)): A2, a cap of four with no memory limits, completed
-  31.5% to 40.7% (37.4% on average over five runs), hitting the chamber's
-  cap 116,587 to 212,865 times a run (`A2/`). A4, a nested cgroup per
-  worker with B's envelopes and a cap of three on the whole chamber,
-  completed 68.5% in each of its two runs so far, never hit the cap, and
-  left nothing behind (`A4-probe/`, `A4-round6-run1/`). B, in three runs
-  of the same period, completed 40.7% to 44.4% (`B-old-binaries/`). If
-  that holds, a static cap on nested cgroups beats subactl on this task
-  by a wide margin. B's lead envelope (9GiB) and its ending of a whole
-  subtree at a limit are the two differences the next runs separate. The
-  earlier A3 runs used a flat layout and are void.
+- The ablation (round 7, five runs per group,
+  [runs](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7); [the full account](../benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap)).
+  On radix, A4, a nested cgroup per worker with B's envelopes and a static
+  cap of three, completed 68% (67–69). subactl with the lead given the
+  chamber completed 56% (54–57) with fixed envelopes (B-max) and 67%
+  (67–69) with suggested ones (C-max). On radix-h4, A4 completed 68% and
+  B-max 36% (30–39). Neither ever hit the chamber's cap; A4 did, 1 to 9
+  times a run, on radix-h4. A2, a cap with no memory limits, completed
+  37% and hit the cap 116,587 to 212,865 times a run.
+- What separated B from A4 was mostly budget and refusals, not admission
+  as such. The scenario's 9GiB lead envelope, and children refused
+  whenever the capacity was shrunk, cost B 15 points (41% → 56%). On the
+  same two worker slots, admission by memory beat a static cap (B-max
+  56%, A4b 47%). The rest is the third worker A4 gets and subactl does
+  not: its 1.8GiB reserve leaves 10.2GiB, short of three 3.5GiB workers.
+  It is also the headroom rule that `--shrunk-refuses top` needed to stay
+  safe: without it B-max completed 66% on radix, but the safety net ended
+  47 to 50 leases a run on radix-h4.
 
 ## Option A: group D, controlled overselling, as an experiment
 
@@ -109,6 +115,16 @@ the same nested cgroups and limits but a static cap.
 | neither beats A4 | admission is not the selling point; a static cap does as well | run D: it is the experiment that could make admission one |
 | B beats A4, C does not | admission helps with fixed envelopes, but sizing them tighter gains nothing over a cap. C's tighter envelopes are already a mild overselling of what workers use | Option B: a stronger D-F is unlikely to help |
 | C beats A4, B does not | the gain comes from sizing by measurement, not from admission as such | run D-usage, which takes sizing by measurement further; D-F is less likely to help |
+
+**Where round 7 lands**: neither beats A4 on radix (B-max 12 points
+below it, C-max within its range), and A4 is far ahead on radix-h4. By
+the table that is the second row: admission by memory is not what
+subactl adds in completion on this task. But the decomposition above
+says what is behind it: a third worker that subactl's reserve line
+denies, and a shrink rule that has to stay conservative to keep the
+safety net quiet. That points first at the reserve and the shrink rule,
+both settings, before overselling. B-victim, which ends only the kernel's victim at a limit, did not close any of the gap (57% against 56%), so the limit semantics are not the fix either. The decision is the
+user's.
 
 Two more groups say what kind of fix the gap needs, if A4 stays ahead:
 
