@@ -43,12 +43,6 @@ type Config struct {
 	// SafetyWindow is what planners get between the warning and the first
 	// safety-net termination (default 5s).
 	SafetyWindow time.Duration
-	// OnLimit is what ends when a lease's memory limit is hit and the
-	// kernel has ended a lease below it: "subtree" (the default) ends the
-	// lease whose limit was hit with its whole subtree, "victim" ends only
-	// the kernel's victim and tells the lease whose limit was hit with
-	// LIMIT_HIT. Experimental.
-	OnLimit string
 	// ShrunkRefuses is what a shrunk capacity refuses: "all" (the default)
 	// every new lease and raise, "top" only top-level ones. Experimental.
 	ShrunkRefuses string
@@ -123,9 +117,6 @@ type runtime struct {
 	// is the relay once the main process runs.
 	wantTTY bool
 	tty     *ttyRelay
-	// oomSeen is the count of the lease's own limit hits already put down
-	// to a victim, with OnLimit "victim", where the lease goes on.
-	oomSeen int64
 }
 
 // Manager owns every lease from acquire to reaped.
@@ -563,12 +554,7 @@ func (m *Manager) onMainExit(id api.LeaseID, wait func() backend.ExitStatus) {
 	// exit. The limit that was hit may be an ancestor's: then that ancestor
 	// ends with 413 and this lease is reaped with it, as 502.
 	if st.Signal != 0 {
-		if hit, n := m.oomLimitHit(id); hit != "" && hit != id && m.cfg.OnLimit == "victim" {
-			// Only the kernel's victim ends; the lease whose limit was hit
-			// goes on, and its planner hears of it.
-			m.limitHitVictim(id, hit, n, ev)
-			return
-		} else if hit != "" {
+		if hit, n := m.oomLimitHit(id); hit != "" {
 			m.reap(hit, api.CodeOOMLeaseLimit, map[string]any{"oom_events": n})
 		} else if limit, ok := m.groupKilled(id); ok {
 			// No lease's limit, yet the kernel ended this lease as a
@@ -583,28 +569,6 @@ func (m *Manager) onMainExit(id api.LeaseID, wait func() backend.ExitStatus) {
 		}
 	}
 	m.reap(id, code, ev)
-}
-
-// limitHitVictim ends the kernel's victim of a limit hit at hit, with
-// OnLimit "victim": the victim with 413, and hit goes on, told by a
-// LIMIT_HIT event and inbox message naming the victim, its peak and the
-// limit that was hit.
-func (m *Manager) limitHitVictim(victim, hit api.LeaseID, n int64, ev map[string]any) {
-	var peak int64
-	if rt := m.runtime(victim); rt != nil {
-		if u, err := m.be.Sample(context.Background(), rt.group); err == nil {
-			peak = u.MemoryPeak
-		}
-	}
-	var limit int64
-	if ls, ok := m.led.Get(hit); ok {
-		limit = ls.Envelope.Memory
-	}
-	ev["limit_hit"], ev["limit_hit_limit"], ev["oom_events"] = string(hit), limit, n
-	m.reap(victim, api.CodeOOMLeaseLimit, ev)
-	m.publish(telemetry.EventLimitHit, hit, map[string]any{"victim": string(victim), "victim_peak": peak, "limit": limit})
-	m.deliver(hit, api.MsgLimitHit, "subactld", fmt.Sprintf("%s reached its limit of %s; the kernel ended %s (peak %s), which ended 413; %s goes on",
-		hit, api.FormatBytes(limit), victim, api.FormatBytes(peak), hit), nil)
 }
 
 // groupKilled reports whether the kernel ended this lease's own processes
@@ -623,27 +587,13 @@ func (m *Manager) groupKilled(id api.LeaseID) (int64, bool) {
 // oomLimitHit looks from the lease upwards for the nearest acgroup whose
 // own memory limit was hit.
 func (m *Manager) oomLimitHit(id api.LeaseID) (api.LeaseID, int64) {
-	victim := m.cfg.OnLimit == "victim"
 	for id != "" {
 		rt := m.runtime(id)
 		if rt == nil {
 			break
 		}
 		if u, err := m.be.Sample(context.Background(), rt.group); err == nil && u.OOMEvents > 0 {
-			if !victim {
-				return id, u.OOMEvents
-			}
-			// A lease that goes on after a hit counts only new hits: the
-			// kernel's counter never goes down.
-			m.mu.Lock()
-			seen := rt.oomSeen
-			if u.OOMEvents > seen {
-				rt.oomSeen = u.OOMEvents
-			}
-			m.mu.Unlock()
-			if u.OOMEvents > seen {
-				return id, u.OOMEvents
-			}
+			return id, u.OOMEvents
 		}
 		ls, ok := m.led.Get(id)
 		if !ok {
@@ -770,10 +720,6 @@ func (m *Manager) record(ls api.Lease, code int, u api.Usage, ev map[string]any)
 	case api.CodeOOMLeaseLimit:
 		t.Dimension = "memory"
 		t.Message = fmt.Sprintf("%s exceeded its memory hard limit of %s and was killed as a whole.", who, api.FormatBytes(ls.Envelope.Memory))
-		if hit, ok := ev["limit_hit"].(string); ok {
-			limit, _ := ev["limit_hit_limit"].(int64)
-			t.Message = fmt.Sprintf("%s was ended by the kernel when %s reached its memory hard limit of %s; %s goes on.", who, hit, api.FormatBytes(limit), hit)
-		}
 	case api.CodeWallExceeded:
 		t.Dimension = "wall"
 		t.Message = fmt.Sprintf("%s ran longer than its wall-time limit of %ds and was killed as a whole.", who, ls.Envelope.Wall)

@@ -1387,60 +1387,6 @@ func TestIntegrationNestedLimit(t *testing.T) {
 	}
 }
 
-// With --on-limit victim the same hit ends only the kernel's victim: the
-// child ends 413, the parent whose limit was hit keeps running and hears
-// LIMIT_HIT, in its inbox and on the event stream.
-func TestIntegrationOnLimitVictim(t *testing.T) {
-	e := newEnv(t)
-	e.stop()
-	e.m.Shutdown()
-	e.tune = func(c *Config) { c.OnLimit = "victim" }
-	e.start()
-	events, stopEvents := e.m.Events(Caller{Admin: true})
-	defer stopEvents()
-	parent := e.run(e.op, 96*mib, `x=$(head -c 30000000 /dev/zero | tr '\0' x); sleep 600`)
-	inbox, stopInbox, err := e.m.Inbox(node(parent), api.Self)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer stopInbox()
-	time.Sleep(time.Second)
-	kid := e.run(node(parent), 96*mib, hog)
-	term := e.wait(kid, 30*time.Second)
-	if term.Code != api.CodeOOMLeaseLimit || term.Evidence["limit_hit"] != string(parent) {
-		t.Fatalf("child: ended with %d %s: %+v", term.Code, term.Name, term.Evidence)
-	}
-	t.Logf("child: %s", term.Message)
-	if ls, _ := e.m.led.Get(parent); ls.State != api.StateRunning {
-		t.Fatalf("the parent is %s; with --on-limit victim it goes on", ls.State)
-	}
-	select {
-	case msg := <-inbox:
-		if msg.Type != api.MsgLimitHit || !strings.Contains(msg.Reason, string(kid)) {
-			t.Fatalf("the parent's inbox got %+v, want LIMIT_HIT naming %s", msg, kid)
-		}
-		t.Logf("inbox: %s", msg.Reason)
-	case <-time.After(5 * time.Second):
-		t.Fatal("no LIMIT_HIT in the parent's inbox")
-	}
-	deadline := time.After(5 * time.Second)
-	for {
-		select {
-		case ev := <-events:
-			if ev.Type != telemetry.EventLimitHit {
-				continue
-			}
-			if ev.Lease != parent || ev.Data["victim"] != string(kid) || ev.Data["limit"] != float64(96*mib) && ev.Data["limit"] != int64(96*mib) {
-				t.Fatalf("LIMIT_HIT event %+v", ev)
-			}
-			e.m.Kill(context.Background(), e.op, parent, api.KillRequest{})
-			return
-		case <-deadline:
-			t.Fatal("no LIMIT_HIT on the event stream")
-		}
-	}
-}
-
 func ownOOMsOf(dir string) int64 {
 	data, _ := os.ReadFile(filepath.Join(dir, "memory.events.local"))
 	for _, line := range strings.Split(string(data), "\n") {

@@ -159,7 +159,7 @@ subactld 自身的实现约束：
 - **进程由 subactld 代为启动**：planner 不直接 fork subagent，而是由 subactld 通过 pre-exec shim 把 subagent 启动在对应的 acgroup 里。subactld 是主进程的父进程，直接 wait 就能拿到退出状态。OS 的父子进程关系不承担归属职责。
 - **主进程的退出如何归因**（实现）：退出码 0 记 200；非零退出或被信号终止记 520，退出码和信号写进 evidence。被信号终止时先看内存：若该 lease 或某个祖先的 acgroup 的自身硬限被撞（`memory.events.local` 的 `oom`，它只记在被撞限的那一层），撞限的那一层记 413，被它带走的子树记 502；若都没有、而容量护栏被撞（见兜底终止），记 503。`oom_group_kill` 不能用来判断：实测它记在被整组杀掉的那一层，即使撞的是上一层的限。
 - **嵌套**：subagent 再派生 subagent 时，子 acgroup 嵌套在父 acgroup 之内，子的用量计入父的配额。cgroup v2 不允许一个已向子级启用 controller 的 cgroup 自己直接持有进程（no internal processes 规则），所以每个 lease 是一个目录：限额设在 `<lease>/` 上，lease 自己的进程放在叶子 `<lease>/_self/`，子 lease 放在 `<lease>/<child>/`。父级超限时内核在父级 OOM，memory.oom.group 会把整棵子树一起终止（413，子树级联）。实现：`memory.oom.group` 只设在每个 lease 的 `_self/` 上，不设在 lease 目录上。内核撞限时终止的是"从受害进程往上、撞限那一层以下最高的一个设了 oom.group 的 cgroup"；若设在 lease 目录上，容量护栏（在所有 lease 的父 cgroup 上）一旦撞限，就会把最上层的 lead 连同它的全部 worker 一起终止（第五轮 H4 实验中 C 组第 1 次就这样在第 6 分钟丢掉了整棵树）。设在 `_self/` 上，内核每次只终止一个 lease 自己的进程；该 lease 的主进程随之退出，subactld 再沿祖先查找自身硬限被撞的那一层，把它连同子树终止（413，子树 502）；没有这样的祖先而护栏被撞时，只有这一个 lease 记 503。
-- **撞限时只结束受害者**（实现，实验性）：`subactld --on-limit victim`，默认是 `subtree`，即上面的行为。内核在撞限那一层以下结束了某个 lease 时，已经释放了那个 lease 的内存，这一层本可以继续运行。用 `victim` 时，只有受害者结束，记 413（证据里用 `limit_hit` 指明撞限的那一层）；这一层继续运行，并收到一个 `LIMIT_HIT` 事件和收件箱消息，说明受害者、它的峰值和这一层的上限。代价是：这一层要不要继续，由 planner 决定，而不是 subactld。这一层自己的进程可能仍然内存不足，它的其他子 lease 也仍占着各自的内存。继续运行的这一层，此后只计它新的撞限次数，因为内核的计数器只增不减。在基准测试里，用普通 cgroup 的 A3、A4 组撞限时只丢受害者；B-victim 组测量这一点对 subactl 有什么改变。
+- **撞限时只结束受害者：试过，没有效果，已移除。** 实验性的 `subactld --on-limit victim` 在撞限时只结束内核选中的受害者（413），撞限的那一层继续运行，并给它的 planner 发 `LIMIT_HIT`，就像基准测试 A3、A4 组里普通 cgroup 的行为。第七轮（radix.yaml，每组五次）中，加了它的 B-max，即 B-victim 组，完成 57%（54–59），B-max 是 56%（54–57），丢失的工作一样多（每次 16–22 个子任务对 16–19 个）：撞到的上限大多是 worker 自己的，这时两种设置结束的是同一个 lease。下一轮把它移除了；那些运行仍在 bench-data 分支上（`round-7/B-victim`）。
 - **父节点即 holder**：lease 的 holder 就是它的父节点。顶层 lease 的父节点是 启动它的 subactl run -it CLI 进程（即 lead 的 holder），嵌套 lease 的父节点是父 lease 的主进程。父节点一旦死亡（pidfd 检测），它名下的全部 lease 立即级联回收，终止码 502。单机上 pidfd 是精确的，所以 v1 不设 TTL 心跳，也不支持父节点重启后重新接管。实现：holder 是创建 lead 的那个 operator 进程，不论是否带 `-it`；`subactl run` 收到挂断信号时直接退出，由 daemon 按 502 回收（早先版本会先主动 kill，导致关终端记成 499）。macOS 用 kqueue 的 NOTE\_EXIT。
 - **主进程退出即回收**：lease 的主进程一旦退出，不论原因，lease 都立即进入 reaping，子孙进程一个不留。
 
@@ -488,7 +488,7 @@ subactld 需要和 planner 及其子 agent 通信，包括向子 agent 当前的
 - planner 与 subagent 之间的控制面通信必须经过 subactl，且只能经过 subactl。控制面包括：生命周期、资源、状态、进度信标和控制消息。
 - 数据面（任务描述、结果文件）不经过 subactl，只以引用形式传递。例如 subagent 把结果写到自己 lease 的 scratch 目录，再通过 done 把路径交给 planner。审计日志因此能看到"谁在什么时候交付了什么"，而 subactl 不搬运内容本身，也不承担持久化和背压。
 
-**双向插话**：subactl 既能向下给 subagent 插话，也能向上给 planner 插话（planner 不一定是 lead）。向上的事件包括：子 agent 触限、退出、申请扩容、停滞、完成后闲置。adapter 只在 planner 换轮时注入，所以天然是批量的：每轮注入一次摘要，同一 (lease, 事件类型) 合并为一条，不另设限流引擎。实现：事件类型为 `TERMINATED`、`NEAR_LIMIT`、`RESIZED`、`RESIZE_REQUESTED`、`DONE`、`IDLE_DONE`、`STALLED`、`CAPACITY_SHRUNK`、`ESCAPE`、`LIMIT_HIT`（仅用于 `--on-limit victim`，见“嵌套”），另有只进 trace 不广播的 `BEACON`；合并后的摘要形如 `ls_xxx NEAR_LIMIT (x100)`。
+**双向插话**：subactl 既能向下给 subagent 插话，也能向上给 planner 插话（planner 不一定是 lead）。向上的事件包括：子 agent 触限、退出、申请扩容、停滞、完成后闲置。adapter 只在 planner 换轮时注入，所以天然是批量的：每轮注入一次摘要，同一 (lease, 事件类型) 合并为一条，不另设限流引擎。实现：事件类型为 `TERMINATED`、`NEAR_LIMIT`、`RESIZED`、`RESIZE_REQUESTED`、`DONE`、`IDLE_DONE`、`STALLED`、`CAPACITY_SHRUNK`、`ESCAPE`，另有只进 trace 不广播的 `BEACON`；合并后的摘要形如 `ls_xxx NEAR_LIMIT (x100)`。
 
 **意见、截止与兜底**：LLM 负责优雅地遵循 subactl 的意见，但不能保证绝对遵循，所以 subactl 发出的每条意见都必须同时带上截止时间和到期后的确定性兜底动作。subactl 只发下表中的意见，不发出基于启发式判断的建议。
 
