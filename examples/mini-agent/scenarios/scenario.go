@@ -53,6 +53,10 @@ type Scenario struct {
 	InterferenceRamp  time.Duration
 	InterferenceFor   time.Duration // zero disables it
 	InterferenceShare float64
+	// InterferenceOOMScoreAdj is the oom_score_adj of that process: 0, as
+	// an ordinary process the user started, or -1000 for one the user
+	// cannot lose, which the kernel's OOM killer never takes.
+	InterferenceOOMScoreAdj int
 
 	LeaveServers      bool // G2: dev servers and browsers are not stopped
 	OutputRunaway     bool // G5: one worker writes output without end
@@ -148,6 +152,7 @@ func Parse(data []byte) (*Scenario, error) {
 	d.dur("interference_ramp", &sc.InterferenceRamp)
 	d.dur("interference_for", &sc.InterferenceFor)
 	d.float("interference_share", &sc.InterferenceShare)
+	d.int("interference_oom_score_adj", &sc.InterferenceOOMScoreAdj)
 	if g, ok := d.take("greedy").(map[string]any); ok {
 		gd := decoder{m: g, prefix: "greedy."}
 		gd.bool("leave_servers", &sc.LeaveServers)

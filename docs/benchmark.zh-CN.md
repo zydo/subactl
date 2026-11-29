@@ -186,11 +186,16 @@ examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix
 # B-max、C-max 就是 B、C，只是 lead 拿到的是 subactld 在这个舱上肯准入的全部
 # （启动时的有效容量，即 subactl host 报告的值），而不是场景里的 9GiB，
 # 并且 subactld 以 --shrunk-refuses top 运行：默认设置下，拿到全部容量的 lead
-# 只要外部占用有任何增长，所有子 lease 都会被拒。B-victim 是加了
-# subactld --on-limit victim 的 B-max。
+# 只要外部占用有任何增长，所有子 lease 都会被拒。
 examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
 examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
-examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim
+
+# 一组的变体用 LABEL 命名：这里是预留线为舱的 8% 的 B-max，
+# 以及加了 --shrunk-refuses all 的 B-max。
+LABEL=B-max-r8 BENCH_ARGS="--reserve 8%" examples/mini-agent/bench/chamber/run.sh B-max \
+  examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max-r8
+LABEL=B-max-all BENCH_ARGS="--shrunk-refuses all" examples/mini-agent/bench/chamber/run.sh B-max \
+  examples/mini-agent/scenarios/radix-h50.yaml 5 /tmp/bench-h50/B-max-all
 bin/bench report --in /tmp/bench
 
 # L 组，或任何一组用真实模型做 lead：通过 BENCH_ARGS 传入大脑，

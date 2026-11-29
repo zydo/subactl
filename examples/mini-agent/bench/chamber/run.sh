@@ -5,8 +5,11 @@
 #   bench/chamber/run.sh A scenarios/radix.yaml 5 /tmp/bench-a 12G
 #
 # BENCH_ARGS adds arguments to "bench run", e.g. BENCH_ARGS="--brain real"
-# for a lead with a real model; DEEPSEEK_API_KEY is passed into the
-# container from the environment, never written to a file.
+# for a lead with a real model, or BENCH_ARGS="--reserve 8%" for a variant
+# of a group; LABEL names a variant's results inside the container
+# (LABEL=B-max-r8), and OUT_DIR is then best named after it as well.
+# DEEPSEEK_API_KEY is passed into the container from the environment,
+# never written to a file.
 #
 # The first run prepares the radix task environment in the Docker volume
 # subactl-radix-check, which takes a few minutes and needs network access.
@@ -34,7 +37,7 @@ docker run --rm --privileged \
   -v "$repo/bin-linux:/opt/subactl:ro" \
   -v "$(cd "$(dirname "$scenario")" && pwd):/sc:ro" \
   -v "$out:/host" \
-  -e GROUP="$group" -e SCENARIO="$(basename "$scenario")" -e RUNS="$runs" -e CHAMBER="$chamber" \
+  -e GROUP="$group" -e LABEL="${LABEL:-$group}" -e SCENARIO="$(basename "$scenario")" -e RUNS="$runs" -e CHAMBER="$chamber" \
   -e BENCH_ARGS="${BENCH_ARGS:-}" ${DEEPSEEK_API_KEY:+-e DEEPSEEK_API_KEY} \
   subactl-radix-env bash -c '
     set -e
@@ -44,14 +47,16 @@ docker run --rm --privileged \
       [ -d /srv/radix/shots-base ] || RADIX_HOME=/srv/radix /tmp/task/prepare.sh
       git -C /srv/radix/primitives worktree prune"
     /opt/subactl/bench run --group "$GROUP" --scenario "/sc/$SCENARIO" --runs "$RUNS" --chamber "$CHAMBER" \
-      --user node --workdir /srv/radix/primitives --out /tmp/out $BENCH_ARGS
+      --user node --workdir /srv/radix/primitives --out /tmp/out --label "$LABEL" $BENCH_ARGS
     # Copy out the measurements; the run directories stay in the container.
-    cd /tmp/out/"$GROUP"
+    cd /tmp/out/"$LABEL"
     cp summary.json /host/
     for r in run-*; do
       mkdir -p "/host/$r"
       cp "$r/summary.json" "$r/series.jsonl" "$r/lead.log" "/host/$r/"
       if [ -f "$r/subactld.log" ]; then cp "$r/subactld.log" "/host/$r/"; fi
+      # The kernel log of the OOM kills during the run.
+      if [ -f "$r/oom-kills.jsonl" ]; then cp "$r/oom-kills.jsonl" "/host/$r/"; fi
       # The audit log of the run (group B keeps one per run).
       if [ -d "$r/state/audit" ]; then cp -r "$r/state/audit" "/host/$r/audit"; fi
       # What each agent did, to diagnose a run without running it again:

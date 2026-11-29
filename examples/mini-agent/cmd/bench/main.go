@@ -11,6 +11,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/zydo/subactl/api"
@@ -52,17 +53,20 @@ func hog(args []string) error {
 	bytes := fs.Int64("bytes", 0, "bytes to hold")
 	ramp := fs.Duration("ramp", 30*time.Second, "time to reach the full size")
 	hold := fs.Duration("hold", 4*time.Minute, "time to hold it")
+	oomScoreAdj := fs.Int("oom-score-adj", 0, "oom_score_adj to run with; -1000 for a process the kernel never kills")
 	fs.Parse(args)
-	bench.Hog(*bytes, *ramp, *hold)
+	bench.Hog(*bytes, *ramp, *hold, *oomScoreAdj)
 	return nil
 }
 
 func run(args []string) error {
 	fs := flag.NewFlagSet("run", flag.ExitOnError)
-	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each agent in a cgroup of its own with B's fixed envelope, nested as leases are, and no admission; A4 both, A3's cgroups and at most 3 workers at once; A4b A4 with at most 2, B's budget; B-max and C-max B and C with the lead given subactld's effective capacity; B-victim B-max with subactld --on-limit victim; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
+	group := fs.String("group", "A", "experiment group: A without subactl; A2 at most 4 workers at once, each killed with its process groups; A3 each agent in a cgroup of its own with B's fixed envelope, nested as leases are, and no admission; A4 both, A3's cgroups and at most 3 workers at once; A4b A4 with at most 2, B's budget; B-max and C-max B and C with the lead given subactld's effective capacity; B with static envelopes, C with suggested envelopes that grow, L with a planner that sizes its workers itself")
 	brain := fs.String("brain", "scripted", "brain of the lead: scripted or real (the scenario's worker_brain decides the workers')")
 	provider := fs.String("provider", "deepseek", "endpoint of a real brain; its key is read from the environment")
-	reserveFlag := fs.String("reserve", "", "reserve line inside the chamber for groups B and C (default: 15% of the chamber)")
+	reserveFlag := fs.String("reserve", "", "reserve line inside the chamber under subactl, a size (1800M) or a share of the chamber (8%) (default: 15%)")
+	shrunkFlag := fs.String("shrunk-refuses", "", "subactld --shrunk-refuses: all or top (default: top for B-max and C-max, subactld's own default otherwise)")
+	label := fs.String("label", "", "name of the group's results directory, for a variant of a group, e.g. B-max-r8 (default: the group)")
 	scenarioPath := fs.String("scenario", "", "scenario file")
 	runs := fs.Int("runs", 5, "how many runs")
 	out := fs.String("out", "bench-out", "output directory")
@@ -75,21 +79,25 @@ func run(args []string) error {
 	fs.Parse(args)
 
 	mode, ok := map[string]string{"A": "without", "A2": "cap", "A3": "scope", "A4": "capscope", "A4b": "capscope",
-		"B": "with", "C": "with", "L": "with", "B-max": "with", "C-max": "with", "B-victim": "with"}[*group]
+		"B": "with", "C": "with", "L": "with", "B-max": "with", "C-max": "with"}[*group]
 	if !ok {
-		return fmt.Errorf("unknown group %q: want A, A2, A3, A4, A4b, B, C, L, B-max, C-max or B-victim", *group)
+		return fmt.Errorf("unknown group %q: want A, A2, A3, A4, A4b, B, C, L, B-max or C-max", *group)
 	}
 	// B-max and C-max are B and C with the lead given all that subactld
-	// admits on the chamber, the best budget subactl allows on it;
-	// B-victim is B-max with subactld --on-limit victim.
-	leadMax := *group == "B-max" || *group == "C-max" || *group == "B-victim"
-	onLimit := map[string]string{"B-victim": "victim"}[*group]
+	// admits on the chamber, the best budget subactl allows on it.
+	leadMax := *group == "B-max" || *group == "C-max"
 	// A lead holding the whole capacity would have every child refused as
 	// soon as external use grew by a byte (capacity_shrunk): those groups
-	// run subactld with --shrunk-refuses top.
-	shrunkRefuses := ""
-	if leadMax {
+	// run subactld with --shrunk-refuses top unless told otherwise.
+	shrunkRefuses := *shrunkFlag
+	if shrunkRefuses == "" && leadMax {
 		shrunkRefuses = "top"
+	}
+	if shrunkRefuses != "" && shrunkRefuses != "all" && shrunkRefuses != "top" {
+		return fmt.Errorf("--shrunk-refuses %q: want all or top", shrunkRefuses)
+	}
+	if *label == "" {
+		*label = *group
 	}
 	// A4b is A4 held to B's budget: B's workers share the lead's 9GiB
 	// envelope, two 3.5GiB workers at a time, where A4's three fill the
@@ -136,7 +144,13 @@ func run(args []string) error {
 	}
 	abs := func(p string) string { a, _ := filepath.Abs(p); return a }
 	reserve := bytes * 15 / 100
-	if *reserveFlag != "" {
+	if pct, ok := strings.CutSuffix(*reserveFlag, "%"); ok {
+		p, err := strconv.ParseFloat(pct, 64)
+		if err != nil || p < 0 || p >= 100 {
+			return fmt.Errorf("--reserve %q: want a share from 0%% to 100%%", *reserveFlag)
+		}
+		reserve = int64(float64(bytes) * p / 100)
+	} else if *reserveFlag != "" {
 		if reserve, err = api.ParseBytes(*reserveFlag); err != nil {
 			return fmt.Errorf("--reserve: %w", err)
 		}
@@ -148,14 +162,14 @@ func run(args []string) error {
 
 	var all []*bench.Summary
 	for i := 1; i <= *runs; i++ {
-		outDir := filepath.Join(abs(*out), *group, fmt.Sprintf("run-%d", i))
+		outDir := filepath.Join(abs(*out), *label, fmt.Sprintf("run-%d", i))
 		if err := os.RemoveAll(outDir); err != nil {
 			return err
 		}
 		sum, err := bench.Run(bench.Options{
-			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots, LeadMax: leadMax, OnLimit: onLimit, ShrunkRefuses: shrunkRefuses,
+			Group: *group, RunIndex: i, ScenarioPath: abs(*scenarioPath), Scenario: sc, Mode: mode, Cap: slots, LeadMax: leadMax, ShrunkRefuses: shrunkRefuses,
 			BinDir: filepath.Dir(self), Reserve: reserve, SocketGroup: grp.Name, Adaptive: *group == "C" || *group == "C-max",
-			StateDir:  stateDir(abs(*out), *group, i),
+			StateDir:  stateDir(abs(*out), *label, *group, i),
 			MiniAgent: abs(*miniAgent), Self: self, OutDir: outDir, WorkDir: abs(*workDir),
 			Brain: *brain, Provider: *provider,
 			Base: *base, ChamberBytes: bytes, UID: int(uid), GID: int(gid), Home: u.HomeDir, Settle: *settle,
@@ -169,17 +183,17 @@ func run(args []string) error {
 		fmt.Println(string(line))
 	}
 	data, _ := json.MarshalIndent(all, "", "  ")
-	return os.WriteFile(filepath.Join(abs(*out), *group, "summary.json"), data, 0o644)
+	return os.WriteFile(filepath.Join(abs(*out), *label, "summary.json"), data, 0o644)
 }
 
 // stateDir is where subactld keeps its audit log. Groups C and L keep one
 // directory for all their runs: suggestions are meant to improve from run
 // to run, whoever reads them. Group B starts every run without history.
-func stateDir(out, group string, run int) string {
+func stateDir(out, label, group string, run int) string {
 	if group == "C" || group == "L" {
-		return filepath.Join(out, group, "state")
+		return filepath.Join(out, label, "state")
 	}
-	return filepath.Join(out, group, fmt.Sprintf("run-%d", run), "state")
+	return filepath.Join(out, label, fmt.Sprintf("run-%d", run), "state")
 }
 
 // report turns the measurements of the groups into the report: verdicts

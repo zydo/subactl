@@ -18,10 +18,8 @@ type Options struct {
 	Cap int
 	// LeadMax gives the lead, under subactl, all that subactld admits on
 	// the chamber: its effective capacity at start (groups B-max, C-max,
-	// B-victim) instead of the scenario's lead envelope.
+	// group variants) instead of the scenario's lead envelope.
 	LeadMax bool
-	// OnLimit is passed to subactld as --on-limit when set (B-victim).
-	OnLimit string
 	// ShrunkRefuses is passed to subactld as --shrunk-refuses when set:
 	// "top" for the groups whose lead holds the whole capacity, which
 	// otherwise could start no child once external use grows at all.

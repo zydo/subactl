@@ -29,7 +29,7 @@ func TestSummarize(t *testing.T) {
 
 func TestHogHoldsThenReturns(t *testing.T) {
 	start := time.Now()
-	Hog(64<<20, 100*time.Millisecond, 100*time.Millisecond)
+	Hog(64<<20, 100*time.Millisecond, 100*time.Millisecond, 0)
 	if d := time.Since(start); d < 200*time.Millisecond || d > 5*time.Second {
 		t.Fatalf("took %v", d)
 	}

@@ -16,8 +16,15 @@ import (
 // writeGroup lays out one group's results as bench run does.
 func writeGroup(t *testing.T, dir, name string, runs []Summary) {
 	t.Helper()
+	writeGroupAs(t, dir, name, name, runs)
+}
+
+// writeGroupAs saves the runs of a group under a label of their own, as
+// bench run --label does for a variant.
+func writeGroupAs(t *testing.T, dir, name, group string, runs []Summary) {
+	t.Helper()
 	for i := range runs {
-		runs[i].Group, runs[i].Run, runs[i].ChamberBytes = name, i+1, 12<<30
+		runs[i].Group, runs[i].Run, runs[i].ChamberBytes = group, i+1, 12<<30
 		rd := filepath.Join(dir, name, fmt.Sprintf("run-%d", i+1))
 		if err := os.MkdirAll(rd, 0o755); err != nil {
 			t.Fatal(err)
@@ -178,12 +185,20 @@ func TestReportGolden(t *testing.T) {
 	for _, want := range []string{"A: without subactl", "A2: 4 at once", "A3: a cgroup per worker, no admission", "A4: a cgroup per worker, 3 at once",
 		"A4b: a cgroup per worker, 2 at once", "B: static envelopes", "C: suggested envelopes", "B-max: static envelopes, the lead given the chamber", "C-max: suggested", "B-victim: B-max",
 		"## B-max relative to A4: the same machine", "## C-max relative to A4: the same machine", "## Decomposition: B relative to A4b, the same budget, admission only",
-		"## Decomposition: B-max relative to B, the cost", "## Decomposition: B-victim relative to B-max", "| workers at once, mean | 2.9 | 2.4 | -0.5 |", "| A4 | 1 | ", "2.9 / 3", "| packages done | 39% | 55% | +16% |"} {
+		"## Decomposition: B-max relative to B, the cost", "## Decomposition: B-victim relative to B-max", "| workers at once, mean | 2.9 | 2.4 | -0.5 |", "| A4 | 1 | ", "2.9 / 3", "| packages done | 39% | 55% | +16% |",
+		"## Hypotheses"} {
 		if !strings.Contains(string(got), want) {
 			t.Errorf("report.md lacks %q", want)
 		}
 	}
-	golden := filepath.Join("testdata", "report.md.golden")
+	checkGolden(t, "report.md.golden", got)
+}
+
+// checkGolden compares a report with its golden file under testdata, or
+// rewrites the file with -update.
+func checkGolden(t *testing.T, name string, got []byte) {
+	t.Helper()
+	golden := filepath.Join("testdata", name)
 	if *update {
 		if err := os.MkdirAll("testdata", 0o755); err != nil {
 			t.Fatal(err)
@@ -199,4 +214,50 @@ func TestReportGolden(t *testing.T) {
 	if string(got) != string(want) {
 		t.Errorf("report.md differs from %s; run with -update if the change is meant\n--- got\n%s", golden, got)
 	}
+}
+
+// A results tree without groups A, B and C (round 8: A4, B-max and C-max,
+// variants of them, an external process) has no hypotheses table; it has
+// the variants with their labels, the external process run by run, and
+// the reserve curve.
+func TestReportGoldenVariants(t *testing.T) {
+	in, out := t.TempDir(), t.TempDir()
+	two, three := 2, 3
+	gb := func(pct int64) *int64 { v := int64(12<<30) * pct / 100; return &v }
+	protected := func(killed bool, at float64) *External {
+		if killed {
+			return &External{Killed: true, Signal: "killed", EndedAt: at, OOMKill: 1}
+		}
+		return &External{EndedAt: at, OOMScoreAdj: -1000}
+	}
+	writeGroup(t, in, "A4", []Summary{
+		{Completion: 0.67, HostOOM: 3, WorkersMean: f64(1.8), WorkersMax: &three, External: protected(false, 603), ChamberKills: &ChamberKills{Agents: 5}},
+		{Completion: 0.65, HostOOM: 1, WorkersMean: f64(1.7), WorkersMax: &three, External: protected(true, 362), ChamberKills: &ChamberKills{External: 1}},
+	})
+	writeGroup(t, in, "B-max", []Summary{
+		{Completion: 0.55, WorkersMean: f64(1.6), WorkersMax: &two, Reserve: gb(15), ShrunkRefuses: "top", External: protected(false, 604), ChamberKills: &ChamberKills{}, SafetyNet: 1},
+		{Completion: 0.57, WorkersMean: f64(1.5), WorkersMax: &two, Reserve: gb(15), ShrunkRefuses: "top", External: protected(false, 603), ChamberKills: &ChamberKills{}},
+	})
+	writeGroupAs(t, in, "B-max-r4", "B-max", []Summary{{Completion: 0.66, WorkersMean: f64(2.4), WorkersMax: &three, Reserve: gb(4), ShrunkRefuses: "top", SafetyNet: 2}})
+	writeGroupAs(t, in, "B-max-all", "B-max", []Summary{{Completion: 0.2, WorkersMean: f64(0.5), WorkersMax: &two, Reserve: gb(15), ShrunkRefuses: "all"}})
+	writeGroup(t, in, "C-max", []Summary{{Completion: 0.67, WorkersMean: f64(1.8), WorkersMax: &three, Reserve: gb(15), ShrunkRefuses: "top"}})
+	groups, err := LoadResults(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := WriteReport(out, groups); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := os.ReadFile(filepath.Join(out, "report.md"))
+	for _, want := range []string{"B-max-r4: static envelopes, the lead given the chamber; reserve 4%, --shrunk-refuses top",
+		"## What the reserve costs", "| B-max-r4 | 4% (0.48 GiB) | 1 | 66% [66%–66%] |", "## The external process, run by run",
+		"| A4 | 2 | 65% | 1 | yes (killed) | 362s | 0 | 0 | 0 |", "## B-max with --shrunk-refuses top relative to all"} {
+		if !strings.Contains(string(got), want) {
+			t.Errorf("report.md lacks %q", want)
+		}
+	}
+	if strings.Contains(string(got), "Hypotheses") {
+		t.Error("report.md has the hypotheses table without groups A, B and C")
+	}
+	checkGolden(t, "report-variants.md.golden", got)
 }

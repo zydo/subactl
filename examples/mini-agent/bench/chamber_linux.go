@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -325,11 +326,6 @@ func warnedBeforeNet(dir string, since time.Time) *bool {
 	return &ok
 }
 
-func fileExists(path string) bool {
-	_, err := os.Stat(path)
-	return err == nil
-}
-
 func cmdline(pid int) string {
 	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", pid))
 	if err != nil {
@@ -392,9 +388,6 @@ func Run(o Options) (*Summary, error) {
 		dargs := []string{"--socket", sock, "--socket-group", o.SocketGroup,
 			"--cgroup", filepath.Join(ch.dir, agents), "--capacity-cgroup", ch.dir,
 			"--reserve", strconv.FormatInt(o.Reserve, 10), "--state", o.StateDir}
-		if o.OnLimit != "" {
-			dargs = append(dargs, "--on-limit", o.OnLimit)
-		}
 		if o.ShrunkRefuses != "" {
 			dargs = append(dargs, "--shrunk-refuses", o.ShrunkRefuses)
 		}
@@ -474,6 +467,46 @@ func Run(o Options) (*Summary, error) {
 	var wg sync.WaitGroup
 	var meltdown atomic.Bool
 
+	// The kernel's log of OOM kills, from now on: which limit each kill
+	// was for and whose process it took.
+	var kills []OOMKill
+	var killsMu sync.Mutex
+	if kmsg, err := os.OpenFile("/dev/kmsg", os.O_RDONLY|syscall.O_NONBLOCK, 0); err != nil {
+		o.Log("%s run %d: the kernel log cannot be read (%v); OOM kills are not attributed", o.Group, o.RunIndex, err)
+	} else if _, err := kmsg.Seek(0, io.SeekEnd); err != nil {
+		kmsg.Close()
+		o.Log("%s run %d: the kernel log cannot be read from its end (%v); OOM kills are not attributed", o.Group, o.RunIndex, err)
+	} else {
+		killsLog, _ := os.Create(filepath.Join(o.OutDir, "oom-kills.jsonl"))
+		enc := json.NewEncoder(killsLog)
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer killsLog.Close()
+			<-ctx.Done()
+			kmsg.Close() // ends the reader below
+		}()
+		go func() {
+			buf := make([]byte, 8192)
+			for {
+				n, err := kmsg.Read(buf) // one record per read
+				if errors.Is(err, syscall.EPIPE) {
+					continue // records were overwritten before they were read
+				}
+				if err != nil {
+					return
+				}
+				if k, ok := parseOOMKill(string(buf[:n])); ok {
+					k.T = time.Since(start).Seconds()
+					killsMu.Lock()
+					kills = append(kills, k)
+					_ = enc.Encode(k)
+					killsMu.Unlock()
+				}
+			}
+		}()
+	}
+
 	// Sampler: once a second, for the whole run including the settle time.
 	wg.Add(1)
 	go func() {
@@ -518,7 +551,9 @@ func Run(o Options) (*Summary, error) {
 	}()
 
 	// External interference: a process that is not an agent takes a share
-	// of the chamber for a while.
+	// of the chamber for a while. What becomes of it is recorded.
+	var external *External
+	var externalMu sync.Mutex
 	if sc.InterferenceFor > 0 && sc.InterferenceShare > 0 {
 		wg.Add(1)
 		go func() {
@@ -530,11 +565,23 @@ func Run(o Options) (*Summary, error) {
 			}
 			bytes := int64(float64(o.ChamberBytes) * sc.InterferenceShare)
 			hog := exec.CommandContext(ctx, o.Self, "hog", "--bytes", strconv.FormatInt(bytes, 10),
-				"--ramp", sc.InterferenceRamp.String(), "--hold", sc.InterferenceFor.String())
-			o.Log("%s run %d: external interference of %.1fGiB begins", o.Group, o.RunIndex, float64(bytes)/gib)
-			if err := ch.start("external", hog); err == nil {
-				_ = hog.Wait()
+				"--ramp", sc.InterferenceRamp.String(), "--hold", sc.InterferenceFor.String(),
+				"--oom-score-adj", strconv.Itoa(sc.InterferenceOOMScoreAdj))
+			o.Log("%s run %d: external interference of %.1fGiB begins (oom_score_adj %d)", o.Group, o.RunIndex, float64(bytes)/gib, sc.InterferenceOOMScoreAdj)
+			if err := ch.start("external", hog); err != nil {
+				o.Log("%s run %d: the external process did not start: %v", o.Group, o.RunIndex, err)
+				return
 			}
+			_ = hog.Wait()
+			e := externalFate(hog.ProcessState, start, time.Now(), ctx.Err() != nil)
+			e.OOMKill = stat(filepath.Join(ch.dir, "external", "memory.events.local"), "oom_kill")
+			e.OOMScoreAdj = sc.InterferenceOOMScoreAdj
+			if e.Killed {
+				o.Log("%s run %d: the external process was killed (%s) at %.0fs", o.Group, o.RunIndex, e.Signal, e.EndedAt)
+			}
+			externalMu.Lock()
+			external = &e
+			externalMu.Unlock()
 		}()
 	}
 
@@ -543,6 +590,13 @@ func Run(o Options) (*Summary, error) {
 	done := make(chan error, 1)
 	go func() { done <- lead.Wait() }()
 	sum := &Summary{Group: o.Group, Run: o.RunIndex, Scenario: filepath.Base(o.ScenarioPath), ChamberBytes: o.ChamberBytes, MemBasis: "working_set"}
+	if o.Mode == "with" {
+		reserve := o.Reserve
+		sum.Reserve, sum.ShrunkRefuses = &reserve, o.ShrunkRefuses
+		if sum.ShrunkRefuses == "" {
+			sum.ShrunkRefuses = "all"
+		}
+	}
 	select {
 	case err := <-done:
 		if err != nil {
@@ -580,6 +634,17 @@ func Run(o Options) (*Summary, error) {
 	cancel()
 	wg.Wait()
 	sum.Meltdown = meltdown.Load()
+	sum.External = external
+	if sc.InterferenceFor > 0 && sc.InterferenceShare > 0 && external == nil {
+		// It never got to start, or was still being started: say so.
+		sum.External = &External{ByBench: true, EndedAt: time.Since(start).Seconds(), OOMScoreAdj: sc.InterferenceOOMScoreAdj}
+	}
+	killsMu.Lock()
+	if fileExists(filepath.Join(o.OutDir, "oom-kills.jsonl")) {
+		c := chamberKills(kills, name)
+		sum.ChamberKills = &c
+	}
+	killsMu.Unlock()
 	Summarize(sum, series.All)
 
 	// Completion: packages whose upgrade reported ok, over all packages.

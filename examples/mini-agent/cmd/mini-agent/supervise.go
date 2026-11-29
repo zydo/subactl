@@ -48,6 +48,19 @@ const (
 	envPgids = "MINI_AGENT_PGIDS"
 )
 
+// agentOOMScoreAdj is what subactl's shim gives every agent: above a
+// process the user started, so that an OOM kill takes an agent first.
+const agentOOMScoreAdj = "200"
+
+// agentOOMScore gives this process, and so every process it starts, the
+// agents' oom_score_adj. Where there is no such file (not Linux) it does
+// nothing; raising one's own score needs no privilege.
+func agentOOMScore() {
+	if err := os.WriteFile("/proc/self/oom_score_adj", []byte(agentOOMScoreAdj), 0o644); err != nil && !errors.Is(err, os.ErrNotExist) {
+		fmt.Fprintf(os.Stderr, "mini-agent: oom_score_adj: %v\n", err)
+	}
+}
+
 // supervise runs this same mini-agent command as a supervised child and
 // returns its exit status.
 func supervise(mode string, sc *scenarios.Scenario, self, task, runDir string, depth int) (int, error) {

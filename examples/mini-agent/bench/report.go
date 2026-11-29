@@ -18,11 +18,24 @@ type GroupData struct {
 	Series [][]Sample // one series per run, in run order
 }
 
+// knownGroups is the order of the groups in a report; variants of them,
+// saved under a label of their own (bench run --label), follow.
+var knownGroups = []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "L", "B-max", "C-max", "B-victim"}
+
 // LoadResults reads the groups found under dir: <dir>/<group>/summary.json
 // and <dir>/<group>/run-N/series.jsonl.
 func LoadResults(dir string) ([]GroupData, error) {
 	var out []GroupData
-	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "L", "B-max", "C-max", "B-victim"} {
+	names := append([]string{}, knownGroups...)
+	entries, _ := os.ReadDir(dir)
+	var extra []string
+	for _, e := range entries {
+		if e.IsDir() && !contains(knownGroups, e.Name()) && fileExists(filepath.Join(dir, e.Name(), "summary.json")) {
+			extra = append(extra, e.Name())
+		}
+	}
+	sort.Strings(extra)
+	for _, name := range append(names, extra...) {
 		data, err := os.ReadFile(filepath.Join(dir, name, "summary.json"))
 		if os.IsNotExist(err) {
 			continue
@@ -49,6 +62,20 @@ func LoadResults(dir string) ([]GroupData, error) {
 		return nil, fmt.Errorf("no group results under %s", dir)
 	}
 	return out, nil
+}
+
+func contains(list []string, s string) bool {
+	for _, x := range list {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+func fileExists(path string) bool {
+	_, err := os.Stat(path)
+	return err == nil
 }
 
 func readSeries(path string) ([]Sample, error) {
@@ -264,6 +291,48 @@ func WriteSeriesParquet(path string, groups []GroupData) error {
 // red against green.
 var groupColour = map[string]string{"A": "#c0392b", "A2": "#d68910", "A3": "#7f8c8d", "A4": "#5d6d7e", "A4b": "#95a5a6", "B-max": "#1f4e8c", "C-max": "#136b45", "B-victim": "#5dade2", "B": "#2c6fbb", "C": "#1b8a5a", "L": "#8e44ad"}
 
+// colour is a group's colour; a variant takes its group's.
+func colour(g *GroupData) string {
+	if c, ok := groupColour[g.Name]; ok {
+		return c
+	}
+	if len(g.Runs) > 0 {
+		if c, ok := groupColour[g.Runs[0].Group]; ok {
+			return c
+		}
+	}
+	return "#555555"
+}
+
+// label is a group's label; a variant's says what differs: the reserve
+// line, or what a shrunk capacity refused.
+func label(g *GroupData) string {
+	if l, ok := groupLabel[g.Name]; ok {
+		return l
+	}
+	if len(g.Runs) == 0 {
+		return g.Name
+	}
+	r := g.Runs[0]
+	base := strings.TrimPrefix(groupLabel[r.Group], r.Group+": ")
+	var what []string
+	if r.Reserve != nil && r.ChamberBytes > 0 {
+		what = append(what, "reserve "+reserveShare(r))
+	}
+	if r.ShrunkRefuses != "" {
+		what = append(what, "--shrunk-refuses "+r.ShrunkRefuses)
+	}
+	if base == "" {
+		return g.Name + ": " + strings.Join(what, ", ")
+	}
+	return g.Name + ": " + base + "; " + strings.Join(what, ", ")
+}
+
+// reserveShare is the reserve line as a share of the chamber, e.g. "8%".
+func reserveShare(r Summary) string {
+	return trim(100*float64(*r.Reserve)/float64(r.ChamberBytes)) + "%"
+}
+
 var groupLabel = map[string]string{
 	"A":        "A: without subactl",
 	"A2":       "A2: 4 at once, process-group kill",
@@ -281,7 +350,10 @@ var groupLabel = map[string]string{
 // MemoryChart draws the chamber's working set over time, one line per
 // run, one colour per group, with the chamber's cap as a dashed line.
 func MemoryChart(groups []GroupData) string {
-	const w, h, left, right, top, bottom = 900.0, 420.0, 60.0, 20.0, 40.0, 50.0
+	const w, left, right, bottom = 900.0, 60.0, 20.0, 50.0
+	rows := float64((len(groups) + 2) / 3)
+	top := 40 + 14*(rows-1)
+	h := 380 + top
 	var maxT, capGiB float64
 	for _, g := range groups {
 		for i, series := range g.Series {
@@ -314,19 +386,22 @@ func MemoryChart(groups []GroupData) string {
 	fmt.Fprintf(&b, `<text transform="translate(16 %.1f) rotate(-90)" text-anchor="middle">GiB (working set)</text>`+"\n", top+(h-top-bottom)/2)
 	fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#444" stroke-dasharray="6 4"/><text x="%.1f" y="%.1f" text-anchor="end" fill="#444">chamber cap %.0f GiB</text>`+"\n",
 		left, y(capGiB), w-right, y(capGiB), w-right-4, y(capGiB)-5, capGiB)
-	for _, g := range groups {
+	for i := range groups {
+		g := &groups[i]
 		for _, series := range g.Series {
 			var pts []string
 			// Every fifth second is plenty for a chart this size.
 			for i := 0; i < len(series); i += 5 {
 				pts = append(pts, fmt.Sprintf("%.1f,%.1f", x(series[i].T), y(float64(series[i].WS)/gib)))
 			}
-			fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="1.2" stroke-opacity="0.75" points="%s"/>`+"\n", groupColour[g.Name], strings.Join(pts, " "))
+			fmt.Fprintf(&b, `<polyline fill="none" stroke="%s" stroke-width="1.2" stroke-opacity="0.75" points="%s"/>`+"\n", colour(g), strings.Join(pts, " "))
 		}
 	}
-	for i, g := range groups {
-		lx := left + 10 + float64(i)*260
-		fmt.Fprintf(&b, `<line x1="%.1f" y1="32" x2="%.1f" y2="32" stroke="%s" stroke-width="3"/><text x="%.1f" y="36">%s</text>`+"\n", lx, lx+24, groupColour[g.Name], lx+30, groupLabel[g.Name])
+	// Three to a row of the legend; more rows push the chart down.
+	for i := range groups {
+		g := &groups[i]
+		lx, ly := left+10+float64(i%3)*280, 32+14*float64(i/3)
+		fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="%s" stroke-width="3"/><text x="%.1f" y="%.1f">%s</text>`+"\n", lx, ly, lx+24, ly, colour(g), lx+30, ly+4, label(g))
 	}
 	b.WriteString("</svg>\n")
 	return b.String()
@@ -374,7 +449,7 @@ func MetricsChart(groups []GroupData) string {
 			bx := x0 + 25 + float64(j)*barW
 			avg := mean(g, m.value)
 			fmt.Fprintf(&b, `<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="%s" fill-opacity="0.8"/>`+"\n",
-				bx+4, y(avg), barW-8, h-bottom-y(avg), groupColour[g.Name])
+				bx+4, y(avg), barW-8, h-bottom-y(avg), colour(g))
 			for _, r := range g.Runs {
 				fmt.Fprintf(&b, `<line x1="%.1f" y1="%.1f" x2="%.1f" y2="%.1f" stroke="#222" stroke-width="1"/>`+"\n",
 					bx+barW/2-6, y(m.value(r)), bx+barW/2+6, y(m.value(r)))
@@ -398,16 +473,21 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 	var b strings.Builder
 	b.WriteString("# Controlled experiment: results\n\n")
 	b.WriteString("Generated by `bench report` from the measurements in this directory. Nothing here is written by hand.\n\n")
-	b.WriteString("## Hypotheses\n\n| | hypothesis | verdict | evidence |\n| --- | --- | --- | --- |\n")
-	for _, v := range verdicts {
-		fmt.Fprintf(&b, "| %s | %s | **%s** | %s |\n", v.ID, v.Claim, v, v.Evidence)
+	// The hypotheses are about groups A, B and C together; without all
+	// three there is nothing to judge, and the table is left out.
+	if find(groups, "A") != nil && find(groups, "B") != nil && find(groups, "C") != nil {
+		b.WriteString("## Hypotheses\n\n| | hypothesis | verdict | evidence |\n| --- | --- | --- | --- |\n")
+		for _, v := range verdicts {
+			fmt.Fprintf(&b, "| %s | %s | **%s** | %s |\n", v.ID, v.Claim, v, v.Evidence)
+		}
+		b.WriteString("\n")
 	}
-	b.WriteString("\n![Working set over time](memory.svg)\n\n![Metrics by group](metrics.svg)\n\n")
+	b.WriteString("![Working set over time](memory.svg)\n\n![Metrics by group](metrics.svg)\n\n")
 	b.WriteString("## Means by group\n\n| group | runs | peak working set | cap hits | processes left | memory they held | completion | work lost | utilisation | safety net | makespan |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for i := range groups {
 		g := &groups[i]
 		fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %.1f | %.1f | %.2f GiB | %.0f%% | %.1f | %.1f%% | %.1f | %.1f min |\n",
-			groupLabel[g.Name], len(g.Runs),
+			label(g), len(g.Runs),
 			mean(g, func(s Summary) float64 { return s.HostPeakWS }),
 			mean(g, func(s Summary) float64 { return float64(s.HostOOM) }),
 			mean(g, func(s Summary) float64 { return float64(s.OrphansAfter) }),
@@ -419,6 +499,8 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 			mean(g, func(s Summary) float64 { return s.Makespan }))
 	}
 	b.WriteString(ablation(groups))
+	b.WriteString(externalTable(groups))
+	b.WriteString(reserveSweep(groups))
 	// The headline pairs first; "B relative to A4" only when there is no
 	// B-max to compare instead.
 	for _, c := range comparisons {
@@ -427,7 +509,7 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 		}
 		b.WriteString(versus(groups, c.base, c.other, c.title))
 	}
-	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it anonymous | of it shared | shm files left | completion | work lost | utilisation | workers at once (mean / most) | safety net | termination codes |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	b.WriteString("\n## Every run\n\n| group | run | peak working set | cap hits | OOM kills | meltdown | processes left | memory they held | memory left in the cgroup | of it anonymous | of it shared | shm files left | completion | work lost | utilisation | workers at once (mean / most) | safety net | termination codes | external process killed | killed at | agent processes killed by the chamber's cap |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, g := range groups {
 		for _, r := range g.Runs {
 			var codes []string
@@ -435,10 +517,12 @@ func Markdown(groups []GroupData, verdicts []Verdict) string {
 				codes = append(codes, fmt.Sprintf("%s×%d", code, n))
 			}
 			sort.Strings(codes)
-			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %s | %s | %s | %s | %.0f%% (of %d) | %d | %.1f%% | %s | %d | %s |\n",
+			killed, at := externalCells(r)
+			fmt.Fprintf(&b, "| %s | %d | %.1f GiB | %d | %d | %v | %d | %.2f GiB | %s | %s | %s | %s | %.0f%% (of %d) | %d | %.1f%% | %s | %d | %s | %s | %s | %s |\n",
 				g.Name, r.Run, r.HostPeakWS, r.HostOOM, r.OOMKills, r.Meltdown, r.OrphansAfter, r.LeakedWSAfter,
 				gibCell(opt(r.MemCurrentAfter)), gibCell(opt(r.AnonAfter)), gibCell(opt(r.ShmemAfter)), gibCell(opt(r.ShmFilesAfter)),
-				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, workersCell(r), r.SafetyNet, strings.Join(codes, " "))
+				100*r.Completion, r.Packages, r.WorkLost, 100*r.UtilMean, workersCell(r), r.SafetyNet, strings.Join(codes, " "),
+				killed, at, agentKillsCell(r))
 		}
 	}
 	b.WriteString("\nThe one-second series of every run is in `series.parquet` (columns: group, run, t, ws, agents_ws, pids, oom_kills, cap_hits; memory is working set in bytes).\n")
@@ -465,6 +549,117 @@ func WriteReport(dir string, groups []GroupData) ([]Verdict, error) {
 	return verdicts, WriteSeriesParquet(filepath.Join(dir, "series.parquet"), groups)
 }
 
+// externalCells says whether the external process was killed, and when:
+// "no" when it ran its course, "–" in a run with none, or one made
+// before its fate was recorded.
+func externalCells(r Summary) (killed, at string) {
+	e := r.External
+	switch {
+	case e == nil:
+		return "–", "–"
+	case e.Killed:
+		return "yes (" + e.Signal + ")", fmt.Sprintf("%.0fs", e.EndedAt)
+	case e.ByBench:
+		return "no (ended with the run)", "–"
+	}
+	return "no", "–"
+}
+
+// agentKillsCell is how many agent processes the chamber's own cap
+// killed, from the kernel's log; "–" where it was not read.
+func agentKillsCell(r Summary) string {
+	if r.ChamberKills == nil {
+		return "–"
+	}
+	return fmt.Sprint(r.ChamberKills.Agents)
+}
+
+// externalTable lists, for the groups whose runs had an external process,
+// per run what the brief asks of an interference scenario: completion,
+// hits of the chamber's cap, whether the external process was killed and
+// when, the agent processes the cap killed, and safety-net kills.
+func externalTable(groups []GroupData) string {
+	var s strings.Builder
+	for i := range groups {
+		g := &groups[i]
+		for _, r := range g.Runs {
+			if r.External == nil {
+				continue
+			}
+			if s.Len() == 0 {
+				s.WriteString("\n## The external process, run by run\n\n")
+				s.WriteString("The external process stands for the user's IDE or browser. Its oom_score_adj is given with it. Agent processes killed by the chamber's cap are counted from the kernel's log of OOM kills.\n\n")
+				s.WriteString("| group | run | completion | chamber cap hits | external process killed | killed at | its oom_score_adj | agent processes killed by the chamber's cap | safety-net kills |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+			}
+			killed, at := externalCells(r)
+			fmt.Fprintf(&s, "| %s | %d | %.0f%% | %d | %s | %s | %d | %s | %d |\n", g.Name, r.Run, 100*r.Completion, r.HostOOM, killed, at, r.External.OOMScoreAdj, agentKillsCell(r), r.SafetyNet)
+		}
+	}
+	return s.String()
+}
+
+// reserveSweep is the curve of a group run at several reserve lines: per
+// reserve, completion, workers at once, safety-net kills and hits of the
+// chamber's cap, the mean and the range over the runs. It is left out
+// unless some group was run at two reserves or more.
+func reserveSweep(groups []GroupData) string {
+	type point struct {
+		reserve float64 // share of the chamber, %
+		g       *GroupData
+	}
+	byBase := map[string][]point{}
+	var bases []string
+	for i := range groups {
+		g := &groups[i]
+		if len(g.Runs) == 0 || g.Runs[0].Reserve == nil || g.Runs[0].ChamberBytes == 0 {
+			continue
+		}
+		r := g.Runs[0]
+		base := r.Group + " " + r.ShrunkRefuses
+		if _, ok := byBase[base]; !ok {
+			bases = append(bases, base)
+		}
+		byBase[base] = append(byBase[base], point{100 * float64(*r.Reserve) / float64(r.ChamberBytes), g})
+	}
+	var s strings.Builder
+	for _, base := range bases {
+		pts := byBase[base]
+		if len(pts) < 2 {
+			continue
+		}
+		sort.Slice(pts, func(i, j int) bool { return pts[i].reserve > pts[j].reserve })
+		if s.Len() == 0 {
+			s.WriteString("\n## What the reserve costs\n\nThe same group at several reserve lines (subactld --reserve, as a share of the chamber). Mean, and the range over the runs in brackets.\n\n")
+			s.WriteString("| group | reserve | runs | completion | workers at once, mean | workers at once, most | safety-net kills | chamber cap hits |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n")
+		}
+		for _, p := range pts {
+			g := p.g
+			fmt.Fprintf(&s, "| %s | %s%% (%.2f GiB) | %d | %s | %s | %s | %s | %s |\n", g.Name, trim(p.reserve), float64(*g.Runs[0].Reserve)/gib, len(g.Runs),
+				rangeCell(g, func(r Summary) float64 { return 100 * r.Completion }, "%.0f%%"),
+				rangeCell(g, func(r Summary) float64 { return opt(r.WorkersMean) }, "%.1f"),
+				rangeCell(g, func(r Summary) float64 { return optInt(r.WorkersMax) }, "%.0f"),
+				rangeCell(g, func(r Summary) float64 { return float64(r.SafetyNet) }, "%.1f"),
+				rangeCell(g, func(r Summary) float64 { return float64(r.HostOOM) }, "%.1f"))
+		}
+	}
+	return s.String()
+}
+
+// rangeCell is the mean over the runs with the range in brackets, or a
+// dash when no run has the value.
+func rangeCell(g *GroupData, f func(Summary) float64, format string) string {
+	lo, hi := math.Inf(1), math.Inf(-1)
+	for _, r := range g.Runs {
+		if v := f(r); !math.IsNaN(v) {
+			lo, hi = math.Min(lo, v), math.Max(hi, v)
+		}
+	}
+	if math.IsInf(lo, 1) {
+		return "–"
+	}
+	return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
+}
+
 // ablation sets group B beside the baselines that have part of what it
 // has: A2 a cap on how many run at once and process-group kills, A3 a
 // cgroup per worker with the same fixed envelopes but no admission, A4
@@ -479,24 +674,13 @@ func ablation(groups []GroupData) string {
 	var s strings.Builder
 	s.WriteString("\n## Ablation: what subactl adds over simpler isolation\n\n")
 	s.WriteString("Mean, and the range over the runs in brackets. Subtasks lost are not directly comparable between A3 or A4 and B or C: at a worker's limit A3 and A4 lose one `_self` leaf, the kernel's victim, which may be a fixer's, and the worker goes on; B and C end the lease whose limit was hit with its subtree (413, its children 502).\n\n| group | completion | cap hits | processes left | memory left in the cgroup | of it anonymous | subtasks lost |\n| --- | --- | --- | --- | --- | --- | --- |\n")
-	cell := func(g *GroupData, f func(Summary) float64, format string) string {
-		lo, hi := math.Inf(1), math.Inf(-1)
-		for _, r := range g.Runs {
-			if v := f(r); !math.IsNaN(v) {
-				lo, hi = math.Min(lo, v), math.Max(hi, v)
-			}
-		}
-		if math.IsInf(lo, 1) {
-			return "–"
-		}
-		return fmt.Sprintf(format+" ["+format+"–"+format+"]", mean(g, f), lo, hi)
-	}
+	cell := rangeCell
 	for _, name := range []string{"A", "A2", "A3", "A4", "A4b", "B", "C", "B-max", "C-max", "B-victim"} {
 		g := find(groups, name)
 		if g == nil || len(g.Runs) == 0 {
 			continue
 		}
-		fmt.Fprintf(&s, "| %s | %s | %s | %s | %s | %s | %s |\n", groupLabel[g.Name],
+		fmt.Fprintf(&s, "| %s | %s | %s | %s | %s | %s | %s |\n", label(g),
 			cell(g, func(r Summary) float64 { return 100 * r.Completion }, "%.0f%%"),
 			cell(g, func(r Summary) float64 { return float64(r.HostOOM) }, "%.0f"),
 			cell(g, func(r Summary) float64 { return float64(r.OrphansAfter) }, "%.0f"),
@@ -517,6 +701,7 @@ var comparisons = []struct{ base, other, title string }{
 	{"A4b", "B", "Decomposition: B relative to A4b, the same budget, admission only"},
 	{"B", "B-max", "Decomposition: B-max relative to B, the cost of the scenario's 9GiB lead"},
 	{"B-max", "B-victim", "Decomposition: B-victim relative to B-max, only the victim ends at a limit"},
+	{"B-max-all", "B-max", "B-max with --shrunk-refuses top relative to all"},
 	{"A4", "B", "B relative to A4"},
 }
 

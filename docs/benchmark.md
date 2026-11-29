@@ -310,11 +310,16 @@ examples/mini-agent/bench/chamber/run.sh A4b examples/mini-agent/scenarios/radix
 # admits on the chamber (its effective capacity at start, as subactl host
 # reports it) instead of the scenario's 9GiB, and subactld runs with
 # --shrunk-refuses top: with the default, a lead holding the whole capacity
-# has every child refused once external use grows at all. B-victim is
-# B-max with subactld --on-limit victim.
+# has every child refused once external use grows at all.
 examples/mini-agent/bench/chamber/run.sh B-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max
 examples/mini-agent/bench/chamber/run.sh C-max examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/C-max
-examples/mini-agent/bench/chamber/run.sh B-victim examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-victim
+
+# A variant of a group is named by LABEL: here B-max at a reserve of 8%
+# of the chamber, and B-max with --shrunk-refuses all.
+LABEL=B-max-r8 BENCH_ARGS="--reserve 8%" examples/mini-agent/bench/chamber/run.sh B-max \
+  examples/mini-agent/scenarios/radix.yaml 5 /tmp/bench/B-max-r8
+LABEL=B-max-all BENCH_ARGS="--shrunk-refuses all" examples/mini-agent/bench/chamber/run.sh B-max \
+  examples/mini-agent/scenarios/radix-h50.yaml 5 /tmp/bench-h50/B-max-all
 
 # Group L, or any group with a real model as the lead: pass the brain
 # through BENCH_ARGS and the key in the environment.

@@ -167,6 +167,11 @@ func run() int {
 		}
 		return code
 	}
+	if lead && (*mode == "scope" || *mode == "capscope") {
+		// Rank every agent for the kernel's OOM killer as subactl's shim
+		// does; the children inherit it.
+		agentOOMScore()
+	}
 	if (*mode == "cap" || *mode == "scope" || *mode == "capscope") && *task != "" && os.Getenv(envWrapped) == "" {
 		code, err := supervise(*mode, sc, self, *task, *runDir, depth)
 		if err != nil {

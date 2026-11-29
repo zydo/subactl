@@ -7,7 +7,9 @@ package bench
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -65,8 +67,19 @@ type Summary struct {
 	// WarnedBeforeNet says, for a run in which the safety net fired,
 	// whether planners had been sent CAPACITY_SHRUNK before the first
 	// lease was terminated. It is absent when the net did not fire.
-	WarnedBeforeNet *bool    `json:"warned_before_net,omitempty"`
-	OrphanSample    []string `json:"orphan_sample,omitempty"` // a few command lines
+	WarnedBeforeNet *bool `json:"warned_before_net,omitempty"`
+	// External is what became of the external interference process, in
+	// runs that have one; ChamberKills, which processes the chamber's own
+	// cap killed, from the kernel's log. Nil in runs made before they were
+	// recorded.
+	External     *External     `json:"external,omitempty"`
+	ChamberKills *ChamberKills `json:"chamber_kills,omitempty"`
+	// Under subactl: the reserve line subactld ran with, in bytes, and
+	// what a shrunk capacity refused (--shrunk-refuses). Nil and empty in
+	// runs made before they were recorded.
+	Reserve       *int64   `json:"reserve,omitempty"`
+	ShrunkRefuses string   `json:"shrunk_refuses,omitempty"`
+	OrphanSample  []string `json:"orphan_sample,omitempty"` // a few command lines
 }
 
 const gib = float64(1 << 30)
@@ -127,7 +140,16 @@ func (w *SeriesWriter) Close() error { return w.f.Close() }
 
 // Hog allocates memory up to bytes over ramp, holds it for hold, then
 // returns. It is the external interference: a process that is not an agent.
-func Hog(bytes int64, ramp, hold time.Duration) {
+// A non-zero oomScoreAdj is set first: -1000 makes it a process the
+// kernel's OOM killer never takes, as the user's IDE should be. Zero
+// leaves what it inherited.
+func Hog(bytes int64, ramp, hold time.Duration, oomScoreAdj int) {
+	if oomScoreAdj != 0 {
+		if err := os.WriteFile("/proc/self/oom_score_adj", []byte(strconv.Itoa(oomScoreAdj)), 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "hog: oom_score_adj %d: %v\n", oomScoreAdj, err)
+			os.Exit(1)
+		}
+	}
 	const chunk = 16 << 20
 	n := int(bytes / chunk)
 	held := make([][]byte, 0, n)
