@@ -355,3 +355,53 @@ func TestCapacityShrunkTopOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// headroomOf reads the ledger's headroom, for tests.
+func headroomOf(l *Ledger) int64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.headroom
+}
+
+// A refused or dry-run child must not use up headroom: only what is
+// admitted takes from it.
+func TestHeadroomTakenOnlyOnAdmission(t *testing.T) {
+	l := New(10 * gib)
+	l.SetShrunkTopOnly(true)
+	mustAcquire(t, l, "a", "", env(4*gib, 0))
+	mustAcquire(t, l, "b", "", env(6*gib, 0))
+	mustAcquire(t, l, "kid", "a", env(gib, 0))
+	l.SetEffectiveCapacity(10*gib - 1)
+	l.SetHeadroom(5 * gib)
+	// Refused by its parent's budget while shrunk: headroom unchanged.
+	_, err := l.Acquire(Params{ID: "big", Parent: "a", Envelope: env(4*gib, 0)})
+	wantReason(t, err, api.ReasonParentBudget)
+	// A dry run, and an invalid envelope, leave it unchanged too.
+	if _, err := l.Acquire(Params{ID: "dry", Parent: "a", Envelope: env(gib, 0), DryRun: true}); err != nil {
+		t.Fatalf("dry run: %v", err)
+	}
+	if _, err := l.Acquire(Params{ID: "bad", Parent: "a", Envelope: env(gib, 2*gib)}); err == nil {
+		t.Fatal("want an invalid envelope refused")
+	}
+	tooMuch := 5 * gib
+	_, err = l.Resize("kid", api.EnvelopePatch{Memory: &tooMuch}, 0)
+	wantReason(t, err, api.ReasonParentBudget)
+	two := 2 * gib
+	if _, err := l.Resize("kid", api.EnvelopePatch{Memory: &two, DryRun: true}, 0); err != nil {
+		t.Fatalf("dry-run raise: %v", err)
+	}
+	if h := headroomOf(l); h != 5*gib {
+		t.Fatalf("headroom %d after refusals and dry runs, want %d", h, 5*gib)
+	}
+	// A child that fits is admitted, and only then takes its size.
+	mustAcquire(t, l, "fits", "a", env(2*gib, 0))
+	if h := headroomOf(l); h != 3*gib {
+		t.Fatalf("headroom %d after admitting 2G, want %d", h, 3*gib)
+	}
+	if _, err := l.Resize("kid", api.EnvelopePatch{Memory: &two}, 0); err != nil {
+		t.Fatalf("raise: %v", err)
+	}
+	if h := headroomOf(l); h != 2*gib {
+		t.Fatalf("headroom %d after a 1G raise, want %d", h, 2*gib)
+	}
+}

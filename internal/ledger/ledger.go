@@ -121,19 +121,19 @@ func (l *Ledger) SetHeadroom(n int64) {
 }
 
 // childShrunkLocked reports whether a shrunk capacity refuses a child
-// lease, or a child's raise, of size more bytes now. When it does not
-// while shrunk, the size is taken from headroom.
-func (l *Ledger) childShrunkLocked(more int64, dryRun bool) bool {
-	if !l.shrunkLocked() {
-		return false
-	}
-	if !l.shrunkTopOnly || l.headroom < more {
-		return true
-	}
-	if !dryRun {
+// lease, or a child's raise, of size more bytes now. It only checks: a
+// caller that goes on to admit takes the size from headroom with
+// takeHeadroomLocked, after every other check has passed.
+func (l *Ledger) childShrunkLocked(more int64) bool {
+	return l.shrunkLocked() && (!l.shrunkTopOnly || l.headroom < more)
+}
+
+// takeHeadroomLocked uses up more bytes of headroom for a child admitted
+// or raised while capacity is shrunk.
+func (l *Ledger) takeHeadroomLocked(more int64) {
+	if l.shrunkTopOnly && l.shrunkLocked() {
 		l.headroom -= more
 	}
-	return false
 }
 
 // New returns a ledger with the given effective capacity in bytes.
@@ -210,7 +210,7 @@ func (l *Ledger) Acquire(p Params) (api.Lease, error) {
 		if !ok || parent.state != api.StateRunning {
 			return api.Lease{}, reject(api.ReasonParentNotRunning, "parent %s is not running", p.Parent)
 		}
-		if l.childShrunkLocked(e.Memory, p.DryRun) {
+		if l.childShrunkLocked(e.Memory) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no new leases until it recovers")
 		}
 		if used := parent.childAlloc(nil) + parent.env.MemorySelf; used+e.Memory > parent.env.Memory {
@@ -228,6 +228,7 @@ func (l *Ledger) Acquire(p Params) (api.Lease, error) {
 	if n.parent == nil {
 		l.leads = append(l.leads, n)
 	} else {
+		l.takeHeadroomLocked(e.Memory)
 		n.parent.children = append(n.parent.children, n)
 	}
 	return l.snapshot(n), nil
@@ -404,7 +405,7 @@ func (l *Ledger) Resize(id api.LeaseID, p api.EnvelopePatch, usage int64) (api.L
 		return api.Lease{}, fmt.Errorf("ledger: invalid envelope: memory %d, memory_self %d", e.Memory, e.MemorySelf)
 	}
 	if e.Memory > n.env.Memory {
-		if (n.parent == nil && l.shrunkLocked()) || (n.parent != nil && l.childShrunkLocked(e.Memory-n.env.Memory, false)) {
+		if (n.parent == nil && l.shrunkLocked()) || (n.parent != nil && l.childShrunkLocked(e.Memory-n.env.Memory)) {
 			return api.Lease{}, reject(api.ReasonCapacityShrunk, "allocated memory exceeds the effective capacity; no raises until it recovers")
 		}
 		if n.parent == nil {
@@ -429,6 +430,9 @@ func (l *Ledger) Resize(id api.LeaseID, p api.EnvelopePatch, usage int64) (api.L
 			api.FormatBytes(e.Memory), api.FormatBytes(e.MemorySelf), api.FormatBytes(n.childAlloc(nil)))
 	}
 	if !p.DryRun {
+		if n.parent != nil && e.Memory > n.env.Memory {
+			l.takeHeadroomLocked(e.Memory - n.env.Memory)
+		}
 		n.env = e
 	}
 	out := l.snapshot(n)
