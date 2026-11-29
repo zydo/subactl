@@ -1,0 +1,33 @@
+{
+  "group": "A2",
+  "run": 5,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 12,
+  "host_oom": 212865,
+  "oom_kills": 2183,
+  "meltdown": false,
+  "orphans_after": 18,
+  "leaked_ws_after": 2.0054779052734375,
+  "mem_current_after": 2.0054779052734375,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.3333333333333333,
+  "packages": 54,
+  "work_lost": 4,
+  "util_mean": 0.4949782836646364,
+  "safety_net_count": 0,
+  "makespan": 15.00105324835,
+  "lead_exit": 0,
+  "orphan_sample": [
+    "node /srv/radix/wt/a2-17-5/context-menu/node_modules/.bin/storybook dev -p 9059 --ci --no-open",
+    "/srv/radix/wt/a2-17-5/context-menu/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --ser…",
+    "/srv/radix/wt/a2-17-5/context-menu/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbuild -…",
+    "node /srv/radix/wt/a2-17-5/label/node_modules/.bin/storybook dev -p 9060 --ci --no-open",
+    "/srv/radix/wt/a2-17-5/label/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --service=0.…",
+    "/srv/radix/wt/a2-17-5/label/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbuild --servic…",
+    "node /srv/radix/wt/a2-17-5/switch/node_modules/.bin/storybook dev -p 9061 --ci --no-open",
+    "/srv/radix/wt/a2-17-5/switch/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --service=0…"
+  ]
+}

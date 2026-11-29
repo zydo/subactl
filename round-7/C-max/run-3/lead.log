@@ -1,0 +1,46 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:aspect-ratio.d1 (pid 205776)
+  5m0s [lead] usage limit: killed subagent upgrade:toggle.d1 (pid 208077)
+  5m0s [lead] usage limit: killed subagent upgrade:id.d1 (pid 209209)
+ 5m16s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_bf77cc23", "kind": "upgrade", "parent": "ls_8008ab64", "mem_basis": "working_set", "peak": 2631024640, "li…
+ 5m16s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 46 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_9272dd8d", "kind": "upgrade", "parent": "ls_8008ab64", "mem_basis": "working_set", "peak": 1718120448, "li…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_000f2ddf TERMINATED ls_0a855670 TERMINATED ls_0c6ebb1c TERMINATED ls_1108c46e TERMINATED ls_1752b1d6 TERMINATED ls_1a4a4e91 DONE ls_1a4a…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 17 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_0df6d664 DONE ls_0df6d664 TERMINATED ls_118494e1 TERMINATED ls_12362a70 DONE ls_12362a70 TERMINATED ls_162888a2 DONE ls_162888a2 NEAR_LI…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 80
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/C-max/run-3/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_8008ab64",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 8054272000,
+  "limit": 10951662797,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 10,
+    "top_procs": [
+      {
+        "memory": 10715136,
+        "name": "subactl",
+        "pid": 242269
+      }
+    ]
+  },
+  "message": "lead ls_8008ab64 completed: its main process exited with status 0.",
+  "at": "2026-11-29T00:06:19.416419322Z"
+}

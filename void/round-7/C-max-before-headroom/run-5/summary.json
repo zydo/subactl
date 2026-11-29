@@ -1,0 +1,32 @@
+{
+  "group": "C-max",
+  "run": 5,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 9.80441665649414,
+  "host_oom": 0,
+  "oom_kills": 3354,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.9190559387207031,
+  "mem_current_after": 1.7282142639160156,
+  "workers_mean": 1.7315296566077003,
+  "workers_max": 3,
+  "anon_after": 0,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.6666666666666666,
+  "packages": 54,
+  "work_lost": 37,
+  "util_mean": 0.20323043807364158,
+  "safety_net_count": 0,
+  "makespan": 15.000775806,
+  "lead_exit": 0,
+  "codes": {
+    "200": 84,
+    "413": 34,
+    "414": 2,
+    "520": 45
+  }
+}

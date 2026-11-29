@@ -1,0 +1,33 @@
+{
+  "group": "A2",
+  "run": 2,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 12,
+  "host_oom": 119791,
+  "oom_kills": 2092,
+  "meltdown": false,
+  "orphans_after": 18,
+  "leaked_ws_after": 1.8277244567871094,
+  "mem_current_after": 2.0485076904296875,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.3148148148148148,
+  "packages": 54,
+  "work_lost": 3,
+  "util_mean": 0.4653027882147613,
+  "safety_net_count": 0,
+  "makespan": 15.0010768778,
+  "lead_exit": 0,
+  "orphan_sample": [
+    "node /srv/radix/wt/a2-17-2/dismissable-layer/node_modules/.bin/storybook dev -p 9061 --ci --no-open",
+    "/srv/radix/wt/a2-17-2/dismissable-layer/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild …",
+    "/srv/radix/wt/a2-17-2/dismissable-layer/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbu…",
+    "node /srv/radix/wt/a2-17-2/scroll-area/node_modules/.bin/storybook dev -p 9062 --ci --no-open",
+    "/srv/radix/wt/a2-17-2/scroll-area/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --serv…",
+    "node /srv/radix/wt/a2-17-2/portal/node_modules/.bin/storybook dev -p 9063 --ci --no-open",
+    "/srv/radix/wt/a2-17-2/portal/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --service=0…",
+    "/srv/radix/wt/a2-17-2/scroll-area/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbuild --…"
+  ]
+}

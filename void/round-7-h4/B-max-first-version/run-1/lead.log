@@ -1,0 +1,51 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:slot.d1 (pid 16585)
+  5m0s [lead] usage limit: killed subagent upgrade:switch.d1 (pid 20761)
+  5m3s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_2545ac27", "kind": "upgrade", "parent": "ls_e13b4b77", "mem_basis": "working_set", "peak": 1884655616, "li…
+  5m3s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 9m36s [lead] ← bash #3 dispatching 50 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_e742bdd6", "kind": "upgrade", "parent": "ls_e13b4b77", "mem_basis": "working_set", "peak": 1795371008, "li…
+ 9m36s [lead] ⇢ [subactl events about your child agents since the last turn] ls_00652122 TERMINATED ls_13ee038d TERMINATED ls_1a6f2053 TERMINATED ls_200d2fa3 DONE ls_200d2fa3 TERMINATED ls_22207fd5 TERMINATED ls_2298…
+ 9m36s [lead] Checking once more for packages without a result.
+ 9m36s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 49 workers, at most 32 at a time { "code": 503, "name": "SAFETY_NET", "lease": "ls_fe635fc8", "kind": "upgrade", "parent": "ls_e13b4b77", "mem_basis": "working_set", "peak": 1104080896, "l…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_039395bf TERMINATED ls_076536bd TERMINATED ls_0ccd9969 TERMINATED ls_1b6309b0 TERMINATED ls_1ccc7450 TERMINATED ls_2641779e TERMINATED l…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 44
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_24145716 DONE ls_24145716 TERMINATED ls_27562b78 DONE ls_27562b78 TERMINATED ls_2803fad7 DONE ls_2803fad7 TERMINATED ls_285a6f13 DONE ls…
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max/run-1/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_e13b4b77",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 6336421888,
+  "limit": 10951662797,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 22,
+    "top_procs": [
+      {
+        "memory": 10571776,
+        "name": "subactl",
+        "pid": 92744
+      },
+      {
+        "memory": 10563584,
+        "name": "subactl",
+        "pid": 89912
+      }
+    ]
+  },
+  "message": "lead ls_e13b4b77 completed: its main process exited with status 0.",
+  "at": "2026-11-28T20:14:59.543953655Z"
+}

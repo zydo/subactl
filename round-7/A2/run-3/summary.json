@@ -1,0 +1,33 @@
+{
+  "group": "A2",
+  "run": 3,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 12.000003814697266,
+  "host_oom": 205824,
+  "oom_kills": 2534,
+  "meltdown": false,
+  "orphans_after": 46,
+  "leaked_ws_after": 2.235454559326172,
+  "mem_current_after": 2.521240234375,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.4074074074074074,
+  "packages": 54,
+  "work_lost": 4,
+  "util_mean": 0.49478998728402385,
+  "safety_net_count": 0,
+  "makespan": 15.001045709566666,
+  "lead_exit": 0,
+  "orphan_sample": [
+    "node /srv/radix/wt/a2-17-3/focus-scope/node_modules/.bin/storybook dev -p 9062 --ci --no-open",
+    "node /srv/radix/wt/a2-17-3/collection/node_modules/.bin/storybook dev -p 9063 --ci --no-open",
+    "/srv/radix/wt/a2-17-3/focus-scope/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --serv…",
+    "/srv/radix/wt/a2-17-3/collection/node_modules/@storybook/core-common/node_modules/@esbuild/linux-x64/bin/esbuild --servi…",
+    "/srv/radix/wt/a2-17-3/focus-scope/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbuild --…",
+    "/srv/radix/wt/a2-17-3/collection/node_modules/@storybook/builder-manager/node_modules/@esbuild/linux-x64/bin/esbuild --s…",
+    "/srv/radix/pw/browsers/chromium-1117/chrome-linux/chrome --headless=new --remote-debugging-port=39438 --user-data-dir=/t…",
+    "/srv/radix/pw/browsers/chromium-1117/chrome-linux/chrome_crashpad_handler --monitor-self --monitor-self-annotation=ptype…"
+  ]
+}

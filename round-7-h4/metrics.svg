@@ -1,0 +1,153 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 300" font-family="sans-serif" font-size="12">
+<rect width="900" height="300" fill="white"/>
+<text x="90.0" y="22" text-anchor="middle" font-weight="bold">Processes left after 60s</text>
+<line x1="20.0" y1="260.0" x2="170.0" y2="260.0" stroke="#999"/>
+<rect x="29.0" y="260.0" width="24.5" height="0.0" fill="#5d6d7e" fill-opacity="0.8"/>
+<line x1="35.2" y1="260.0" x2="47.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="35.2" y1="260.0" x2="47.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="35.2" y1="260.0" x2="47.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="35.2" y1="260.0" x2="47.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="35.2" y1="260.0" x2="47.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="41.2" y="276.0" text-anchor="middle">A4</text>
+<text x="41.2" y="255.0" text-anchor="middle" fill="#222">0</text>
+<rect x="61.5" y="260.0" width="24.5" height="0.0" fill="#2c6fbb" fill-opacity="0.8"/>
+<line x1="67.8" y1="260.0" x2="79.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="67.8" y1="260.0" x2="79.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="67.8" y1="260.0" x2="79.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="73.8" y="276.0" text-anchor="middle">B</text>
+<text x="73.8" y="255.0" text-anchor="middle" fill="#222">0</text>
+<rect x="94.0" y="260.0" width="24.5" height="0.0" fill="#1b8a5a" fill-opacity="0.8"/>
+<line x1="100.2" y1="260.0" x2="112.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="100.2" y1="260.0" x2="112.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="100.2" y1="260.0" x2="112.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="106.2" y="276.0" text-anchor="middle">C</text>
+<text x="106.2" y="255.0" text-anchor="middle" fill="#222">0</text>
+<rect x="126.5" y="260.0" width="24.5" height="0.0" fill="#1f4e8c" fill-opacity="0.8"/>
+<line x1="132.8" y1="260.0" x2="144.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="132.8" y1="260.0" x2="144.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="132.8" y1="260.0" x2="144.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="132.8" y1="260.0" x2="144.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="132.8" y1="260.0" x2="144.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="138.8" y="276.0" text-anchor="middle">B-max</text>
+<text x="138.8" y="255.0" text-anchor="middle" fill="#222">0</text>
+<text x="270.0" y="22" text-anchor="middle" font-weight="bold">Hits of the chamber cap</text>
+<line x1="200.0" y1="260.0" x2="350.0" y2="260.0" stroke="#999"/>
+<rect x="209.0" y="162.2" width="24.5" height="97.8" fill="#5d6d7e" fill-opacity="0.8"/>
+<line x1="215.2" y1="237.8" x2="227.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="215.2" y1="104.4" x2="227.2" y2="104.4" stroke="#222" stroke-width="1"/>
+<line x1="215.2" y1="237.8" x2="227.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="215.2" y1="60.0" x2="227.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<line x1="215.2" y1="171.1" x2="227.2" y2="171.1" stroke="#222" stroke-width="1"/>
+<text x="221.2" y="276.0" text-anchor="middle">A4</text>
+<text x="221.2" y="157.2" text-anchor="middle" fill="#222">4.4</text>
+<rect x="241.5" y="260.0" width="24.5" height="0.0" fill="#2c6fbb" fill-opacity="0.8"/>
+<line x1="247.8" y1="260.0" x2="259.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="247.8" y1="260.0" x2="259.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="247.8" y1="260.0" x2="259.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="253.8" y="276.0" text-anchor="middle">B</text>
+<text x="253.8" y="255.0" text-anchor="middle" fill="#222">0</text>
+<rect x="274.0" y="260.0" width="24.5" height="0.0" fill="#1b8a5a" fill-opacity="0.8"/>
+<line x1="280.2" y1="260.0" x2="292.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="280.2" y1="260.0" x2="292.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="280.2" y1="260.0" x2="292.2" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="286.2" y="276.0" text-anchor="middle">C</text>
+<text x="286.2" y="255.0" text-anchor="middle" fill="#222">0</text>
+<rect x="306.5" y="260.0" width="24.5" height="0.0" fill="#1f4e8c" fill-opacity="0.8"/>
+<line x1="312.8" y1="260.0" x2="324.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="312.8" y1="260.0" x2="324.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="312.8" y1="260.0" x2="324.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="312.8" y1="260.0" x2="324.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<line x1="312.8" y1="260.0" x2="324.8" y2="260.0" stroke="#222" stroke-width="1"/>
+<text x="318.8" y="276.0" text-anchor="middle">B-max</text>
+<text x="318.8" y="255.0" text-anchor="middle" fill="#222">0</text>
+<text x="450.0" y="22" text-anchor="middle" font-weight="bold">Packages completed</text>
+<line x1="380.0" y1="260.0" x2="530.0" y2="260.0" stroke="#999"/>
+<rect x="389.0" y="62.2" width="24.5" height="197.8" fill="#5d6d7e" fill-opacity="0.8"/>
+<line x1="395.2" y1="60.0" x2="407.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<line x1="395.2" y1="65.4" x2="407.2" y2="65.4" stroke="#222" stroke-width="1"/>
+<line x1="395.2" y1="60.0" x2="407.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<line x1="395.2" y1="60.0" x2="407.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<line x1="395.2" y1="65.4" x2="407.2" y2="65.4" stroke="#222" stroke-width="1"/>
+<text x="401.2" y="276.0" text-anchor="middle">A4</text>
+<text x="401.2" y="57.2" text-anchor="middle" fill="#222">67.8%</text>
+<rect x="421.5" y="141.1" width="24.5" height="118.9" fill="#2c6fbb" fill-opacity="0.8"/>
+<line x1="427.8" y1="141.1" x2="439.8" y2="141.1" stroke="#222" stroke-width="1"/>
+<line x1="427.8" y1="135.7" x2="439.8" y2="135.7" stroke="#222" stroke-width="1"/>
+<line x1="427.8" y1="146.5" x2="439.8" y2="146.5" stroke="#222" stroke-width="1"/>
+<text x="433.8" y="276.0" text-anchor="middle">B</text>
+<text x="433.8" y="136.1" text-anchor="middle" fill="#222">40.7%</text>
+<rect x="454.0" y="103.2" width="24.5" height="156.8" fill="#1b8a5a" fill-opacity="0.8"/>
+<line x1="460.2" y1="119.5" x2="472.2" y2="119.5" stroke="#222" stroke-width="1"/>
+<line x1="460.2" y1="87.0" x2="472.2" y2="87.0" stroke="#222" stroke-width="1"/>
+<line x1="460.2" y1="103.2" x2="472.2" y2="103.2" stroke="#222" stroke-width="1"/>
+<text x="466.2" y="276.0" text-anchor="middle">C</text>
+<text x="466.2" y="98.2" text-anchor="middle" fill="#222">53.7%</text>
+<rect x="486.5" y="156.2" width="24.5" height="103.8" fill="#1f4e8c" fill-opacity="0.8"/>
+<line x1="492.8" y1="146.5" x2="504.8" y2="146.5" stroke="#222" stroke-width="1"/>
+<line x1="492.8" y1="151.9" x2="504.8" y2="151.9" stroke="#222" stroke-width="1"/>
+<line x1="492.8" y1="157.3" x2="504.8" y2="157.3" stroke="#222" stroke-width="1"/>
+<line x1="492.8" y1="173.5" x2="504.8" y2="173.5" stroke="#222" stroke-width="1"/>
+<line x1="492.8" y1="151.9" x2="504.8" y2="151.9" stroke="#222" stroke-width="1"/>
+<text x="498.8" y="276.0" text-anchor="middle">B-max</text>
+<text x="498.8" y="151.2" text-anchor="middle" fill="#222">35.6%</text>
+<text x="630.0" y="22" text-anchor="middle" font-weight="bold">Subtasks lost and redone</text>
+<line x1="560.0" y1="260.0" x2="710.0" y2="260.0" stroke="#999"/>
+<rect x="569.0" y="237.8" width="24.5" height="22.2" fill="#5d6d7e" fill-opacity="0.8"/>
+<line x1="575.2" y1="237.8" x2="587.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="575.2" y1="237.8" x2="587.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="575.2" y1="237.8" x2="587.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="575.2" y1="237.8" x2="587.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<line x1="575.2" y1="237.8" x2="587.2" y2="237.8" stroke="#222" stroke-width="1"/>
+<text x="581.2" y="276.0" text-anchor="middle">A4</text>
+<text x="581.2" y="232.8" text-anchor="middle" fill="#222">3</text>
+<rect x="601.5" y="131.6" width="24.5" height="128.4" fill="#2c6fbb" fill-opacity="0.8"/>
+<line x1="607.8" y1="134.1" x2="619.8" y2="134.1" stroke="#222" stroke-width="1"/>
+<line x1="607.8" y1="134.1" x2="619.8" y2="134.1" stroke="#222" stroke-width="1"/>
+<line x1="607.8" y1="126.7" x2="619.8" y2="126.7" stroke="#222" stroke-width="1"/>
+<text x="613.8" y="276.0" text-anchor="middle">B</text>
+<text x="613.8" y="126.6" text-anchor="middle" fill="#222">17.3</text>
+<rect x="634.0" y="72.3" width="24.5" height="187.7" fill="#1b8a5a" fill-opacity="0.8"/>
+<line x1="640.2" y1="89.6" x2="652.2" y2="89.6" stroke="#222" stroke-width="1"/>
+<line x1="640.2" y1="60.0" x2="652.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<line x1="640.2" y1="67.4" x2="652.2" y2="67.4" stroke="#222" stroke-width="1"/>
+<text x="646.2" y="276.0" text-anchor="middle">C</text>
+<text x="646.2" y="67.3" text-anchor="middle" fill="#222">25.3</text>
+<rect x="666.5" y="156.3" width="24.5" height="103.7" fill="#1f4e8c" fill-opacity="0.8"/>
+<line x1="672.8" y1="156.3" x2="684.8" y2="156.3" stroke="#222" stroke-width="1"/>
+<line x1="672.8" y1="163.7" x2="684.8" y2="163.7" stroke="#222" stroke-width="1"/>
+<line x1="672.8" y1="148.9" x2="684.8" y2="148.9" stroke="#222" stroke-width="1"/>
+<line x1="672.8" y1="134.1" x2="684.8" y2="134.1" stroke="#222" stroke-width="1"/>
+<line x1="672.8" y1="178.5" x2="684.8" y2="178.5" stroke="#222" stroke-width="1"/>
+<text x="678.8" y="276.0" text-anchor="middle">B-max</text>
+<text x="678.8" y="151.3" text-anchor="middle" fill="#222">14</text>
+<text x="810.0" y="22" text-anchor="middle" font-weight="bold">Mean utilisation</text>
+<line x1="740.0" y1="260.0" x2="890.0" y2="260.0" stroke="#999"/>
+<rect x="749.0" y="64.7" width="24.5" height="195.3" fill="#5d6d7e" fill-opacity="0.8"/>
+<line x1="755.2" y1="66.4" x2="767.2" y2="66.4" stroke="#222" stroke-width="1"/>
+<line x1="755.2" y1="66.8" x2="767.2" y2="66.8" stroke="#222" stroke-width="1"/>
+<line x1="755.2" y1="66.5" x2="767.2" y2="66.5" stroke="#222" stroke-width="1"/>
+<line x1="755.2" y1="63.7" x2="767.2" y2="63.7" stroke="#222" stroke-width="1"/>
+<line x1="755.2" y1="60.0" x2="767.2" y2="60.0" stroke="#222" stroke-width="1"/>
+<text x="761.2" y="276.0" text-anchor="middle">A4</text>
+<text x="761.2" y="59.7" text-anchor="middle" fill="#222">18.6%</text>
+<rect x="781.5" y="112.3" width="24.5" height="147.7" fill="#2c6fbb" fill-opacity="0.8"/>
+<line x1="787.8" y1="110.4" x2="799.8" y2="110.4" stroke="#222" stroke-width="1"/>
+<line x1="787.8" y1="113.2" x2="799.8" y2="113.2" stroke="#222" stroke-width="1"/>
+<line x1="787.8" y1="113.2" x2="799.8" y2="113.2" stroke="#222" stroke-width="1"/>
+<text x="793.8" y="276.0" text-anchor="middle">B</text>
+<text x="793.8" y="107.3" text-anchor="middle" fill="#222">14.1%</text>
+<rect x="814.0" y="74.3" width="24.5" height="185.7" fill="#1b8a5a" fill-opacity="0.8"/>
+<line x1="820.2" y1="86.3" x2="832.2" y2="86.3" stroke="#222" stroke-width="1"/>
+<line x1="820.2" y1="72.5" x2="832.2" y2="72.5" stroke="#222" stroke-width="1"/>
+<line x1="820.2" y1="64.3" x2="832.2" y2="64.3" stroke="#222" stroke-width="1"/>
+<text x="826.2" y="276.0" text-anchor="middle">C</text>
+<text x="826.2" y="69.3" text-anchor="middle" fill="#222">17.7%</text>
+<rect x="846.5" y="130.9" width="24.5" height="129.1" fill="#1f4e8c" fill-opacity="0.8"/>
+<line x1="852.8" y1="127.9" x2="864.8" y2="127.9" stroke="#222" stroke-width="1"/>
+<line x1="852.8" y1="150.7" x2="864.8" y2="150.7" stroke="#222" stroke-width="1"/>
+<line x1="852.8" y1="112.3" x2="864.8" y2="112.3" stroke="#222" stroke-width="1"/>
+<line x1="852.8" y1="145.9" x2="864.8" y2="145.9" stroke="#222" stroke-width="1"/>
+<line x1="852.8" y1="117.8" x2="864.8" y2="117.8" stroke="#222" stroke-width="1"/>
+<text x="858.8" y="276.0" text-anchor="middle">B-max</text>
+<text x="858.8" y="125.9" text-anchor="middle" fill="#222">12.3%</text>
+</svg>

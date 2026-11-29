@@ -1,0 +1,2 @@
+time=2026-11-28T14:29:03.838Z level=INFO msg="subactld listening" socket=/tmp/out/B-max/run-1/subactl.sock backend=cgroup2 effective_capacity=10.2GiB reserve=1.8GiB
+time=2026-11-28T14:29:03.949Z level=INFO msg="lease admitted" lease=ls_7abd1717 parent="" kind=lead memory=10951924941
