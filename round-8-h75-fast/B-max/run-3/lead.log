@@ -1,0 +1,47 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:slot.d1 (pid 185123)
+ 15m0s [lead] ✗ bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_8abb3faf", "kind": "upgrade", "parent": "ls_4d961ecc", "mem_basis": "working_set", "peak": 1897242624, "li…
+ 15m0s [lead] Some workers did not report back. Dispatching those again.
+ 15m0s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 30 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_00c9cb1f DONE ls_00c9cb1f TERMINATED ls_03d34200 DONE ls_03d34200 TERMINATED ls_0479b0a1 TERMINATED ls_064047d6 DONE ls_064047d6 TERMINA…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 30 workers, at most 32 at a time no time left
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 55
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max/run-3/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_4d961ecc",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 7029088256,
+  "limit": 10951662797,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 20,
+    "top_procs": [
+      {
+        "memory": 10661888,
+        "name": "subactl",
+        "pid": 258070
+      },
+      {
+        "memory": 10633216,
+        "name": "subactl",
+        "pid": 257536
+      }
+    ]
+  },
+  "message": "lead ls_4d961ecc completed: its main process exited with status 0.",
+  "at": "2026-11-29T12:48:48.279796494Z"
+}

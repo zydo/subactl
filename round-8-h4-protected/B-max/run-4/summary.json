@@ -1,0 +1,49 @@
+{
+  "group": "B-max",
+  "run": 4,
+  "scenario": "radix-h4-protected.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 10.930503845214844,
+  "host_oom": 0,
+  "oom_kills": 1181,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.6461677551269531,
+  "mem_current_after": 1.4057998657226562,
+  "workers_mean": 1.0624349635796047,
+  "workers_max": 2,
+  "anon_after": 0,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.4074074074074074,
+  "packages": 54,
+  "work_lost": 17,
+  "util_mean": 0.1252589759998672,
+  "safety_net_count": 1,
+  "makespan": 15.00179966795,
+  "lead_exit": 0,
+  "codes": {
+    "200": 53,
+    "413": 14,
+    "414": 1,
+    "499": 2,
+    "502": 1,
+    "503": 1,
+    "520": 42
+  },
+  "warned_before_net": true,
+  "external": {
+    "killed": false,
+    "exit_code": 0,
+    "ended_at": 603.173525387,
+    "oom_kill": 0,
+    "oom_score_adj": -1000
+  },
+  "chamber_kills": {
+    "external": 0,
+    "agents": 0
+  },
+  "reserve": 1932735283,
+  "shrunk_refuses": "top"
+}

@@ -1,0 +1,42 @@
+{
+  "group": "B-max",
+  "run": 3,
+  "scenario": "radix-h75-fast.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 9.196945190429688,
+  "host_oom": 0,
+  "oom_kills": 0,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.00042724609375,
+  "mem_current_after": 0.000507354736328125,
+  "workers_mean": 0,
+  "workers_max": 0,
+  "anon_after": 0,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0,
+  "packages": 54,
+  "work_lost": 0,
+  "util_mean": 0.010127967321082945,
+  "safety_net_count": 0,
+  "makespan": 15.0010526036,
+  "lead_exit": 0,
+  "codes": {
+    "200": 1
+  },
+  "external": {
+    "killed": false,
+    "exit_code": 0,
+    "ended_at": 484.252568897,
+    "oom_kill": 0,
+    "oom_score_adj": 0
+  },
+  "chamber_kills": {
+    "external": 0,
+    "agents": 0
+  },
+  "reserve": 1932735283,
+  "shrunk_refuses": "all"
+}

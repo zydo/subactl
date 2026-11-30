@@ -1,0 +1,56 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:toggle.d1 (pid 115131)
+  5m0s [lead] usage limit: killed subagent upgrade:toggle-group.d1 (pid 118230)
+  5m0s [lead] usage limit: killed subagent upgrade:tooltip.d1 (pid 119204)
+ 5m14s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_3cf19e4d", "kind": "upgrade", "parent": "ls_3151f5fc", "mem_basis": "working_set", "peak": 1823207424, "li…
+ 5m14s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 45 workers, at most 32 at a time { "code": 413, "name": "OOM_LEASE_LIMIT", "lease": "ls_0da4aa17", "kind": "upgrade", "parent": "ls_3151f5fc", "dimension": "memory", "mem_basis": "working_…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_03bc465e TERMINATED ls_0568fae2 DONE ls_0568fae2 TERMINATED ls_074a9589 TERMINATED ls_0b94f5a2 DONE ls_0b94f5a2 TERMINATED ls_0d6d1876 T…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 19 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_016ba460 DONE ls_016ba460 TERMINATED ls_0a04835b DONE ls_0a04835b TERMINATED ls_0da4aa17 TERMINATED ls_12ddfb96 NEAR_LIMIT ls_12ddfb96 T…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 73
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max-r8/run-2/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_3151f5fc",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 8888872960,
+  "limit": 11853605929,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 37,
+    "top_procs": [
+      {
+        "memory": 10649600,
+        "name": "subactl",
+        "pid": 183399
+      },
+      {
+        "memory": 10629120,
+        "name": "subactl",
+        "pid": 186661
+      },
+      {
+        "memory": 10465280,
+        "name": "subactl",
+        "pid": 190602
+      }
+    ]
+  },
+  "message": "lead ls_3151f5fc completed: its main process exited with status 0.",
+  "at": "2026-11-29T22:01:06.767397908Z"
+}

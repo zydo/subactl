@@ -1,0 +1,56 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:toggle-group.d1 (pid 21167)
+  5m0s [lead] usage limit: killed subagent upgrade:tooltip.d1 (pid 22381)
+  5m0s [lead] usage limit: killed subagent upgrade:use-callback-ref.d1 (pid 26623)
+ 5m13s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_166ad465", "kind": "upgrade", "parent": "ls_c32bf796", "mem_basis": "working_set", "peak": 1926582272, "li…
+ 5m13s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 45 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_2901a4ef", "kind": "upgrade", "parent": "ls_c32bf796", "mem_basis": "working_set", "peak": 1791373312, "li…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_017b657b TERMINATED ls_03913510 TERMINATED ls_046981b7 TERMINATED ls_087b0f1d TERMINATED ls_0aac8ef6 TERMINATED ls_0ede1353 DONE ls_0ede…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 19 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_015f2b86 DONE ls_015f2b86 TERMINATED ls_04faaebf DONE ls_04faaebf TERMINATED ls_080e0093 DONE ls_080e0093 TERMINATED ls_0ac23abb DONE ls…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 74
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max-r4/run-1/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_c32bf796",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 9174884352,
+  "limit": 12369002005,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 39,
+    "top_procs": [
+      {
+        "memory": 10694656,
+        "name": "subactl",
+        "pid": 93987
+      },
+      {
+        "memory": 10559488,
+        "name": "subactl",
+        "pid": 94275
+      },
+      {
+        "memory": 10543104,
+        "name": "subactl",
+        "pid": 94749
+      }
+    ]
+  },
+  "message": "lead ls_c32bf796 completed: its main process exited with status 0.",
+  "at": "2026-11-30T00:27:44.258007988Z"
+}

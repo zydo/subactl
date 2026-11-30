@@ -1,0 +1,46 @@
+{
+  "group": "B-max",
+  "run": 3,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 9.76321792602539,
+  "host_oom": 0,
+  "oom_kills": 3281,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.01175689697265625,
+  "mem_current_after": 0.06767654418945312,
+  "workers_mean": 1.711758584807492,
+  "workers_max": 3,
+  "anon_after": 0,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.6851851851851852,
+  "packages": 54,
+  "work_lost": 39,
+  "util_mean": 0.18406340168699223,
+  "safety_net_count": 0,
+  "makespan": 15.002488953966667,
+  "lead_exit": 0,
+  "codes": {
+    "200": 84,
+    "413": 36,
+    "414": 2,
+    "502": 1,
+    "520": 40
+  },
+  "external": {
+    "killed": false,
+    "exit_code": 0,
+    "ended_at": 691.197840473,
+    "oom_kill": 0,
+    "oom_score_adj": 0
+  },
+  "chamber_kills": {
+    "external": 0,
+    "agents": 0
+  },
+  "reserve": 1030792151,
+  "shrunk_refuses": "top"
+}

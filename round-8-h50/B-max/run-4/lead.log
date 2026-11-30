@@ -1,0 +1,37 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:slot.d1 (pid 276219)
+  5m0s [lead] usage limit: killed subagent upgrade:switch.d1 (pid 278780)
+ 7m10s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_16673e86", "kind": "upgrade", "parent": "ls_48702f4a", "mem_basis": "working_set", "peak": 1913921536, "li…
+ 7m10s [lead] Some workers did not report back. Dispatching those again.
+ 7m10s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 45 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_1630d779", "kind": "upgrade", "parent": "ls_48702f4a", "mem_basis": "working_set", "peak": 1680986112, "li…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_01c6765b TERMINATED ls_037b8d0e TERMINATED ls_059e525e TERMINATED ls_063dad06 DONE ls_063dad06 TERMINATED ls_0967ce3e TERMINATED ls_0a86…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 25 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_0a5f5b72 DONE ls_0a5f5b72 TERMINATED ls_0d43a65d DONE ls_0d43a65d TERMINATED ls_1630d779 DONE ls_1630d779 TERMINATED ls_1c987042 TERMINA…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 66
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max/run-4/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_48702f4a",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 7136100352,
+  "limit": 10951662797,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 0
+  },
+  "message": "lead ls_48702f4a completed: its main process exited with status 0.",
+  "at": "2026-11-29T10:23:53.112629022Z"
+}

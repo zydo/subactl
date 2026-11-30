@@ -1,0 +1,56 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:toggle-group.d1 (pid 19908)
+  5m0s [lead] usage limit: killed subagent upgrade:tooltip.d1 (pid 21500)
+  5m0s [lead] usage limit: killed subagent upgrade:use-controllable-state.d1 (pid 24872)
+ 5m15s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_fec6bb18", "kind": "upgrade", "parent": "ls_c345c535", "mem_basis": "working_set", "peak": 1747697664, "li…
+ 5m15s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 44 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_6fe57de7", "kind": "upgrade", "parent": "ls_c345c535", "mem_basis": "working_set", "peak": 2392555520, "li…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_00fba659 DONE ls_00fba659 TERMINATED ls_0209d660 TERMINATED ls_054b845d TERMINATED ls_05cf8885 DONE ls_05cf8885 TERMINATED ls_08706e91 T…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 21 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_04fa1872 DONE ls_04fa1872 TERMINATED ls_061321dc DONE ls_061321dc TERMINATED ls_0b5409e6 DONE ls_0b5409e6 TERMINATED ls_0d8b517f DONE ls…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 68
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max-r8/run-1/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_c345c535",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 7309840384,
+  "limit": 11853605929,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 46,
+    "top_procs": [
+      {
+        "memory": 10817536,
+        "name": "subactl",
+        "pid": 89526
+      },
+      {
+        "memory": 10747904,
+        "name": "subactl",
+        "pid": 91010
+      },
+      {
+        "memory": 10629120,
+        "name": "subactl",
+        "pid": 92066
+      }
+    ]
+  },
+  "message": "lead ls_c345c535 completed: its main process exited with status 0.",
+  "at": "2026-11-29T21:44:58.12877103Z"
+}

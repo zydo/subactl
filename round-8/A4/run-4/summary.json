@@ -1,0 +1,37 @@
+{
+  "group": "A4",
+  "run": 4,
+  "scenario": "radix.yaml",
+  "chamber_bytes": 12884901888,
+  "mem_basis": "working_set",
+  "host_peak_ws": 8.362449645996094,
+  "host_oom": 0,
+  "oom_kills": 2255,
+  "meltdown": false,
+  "orphans_after": 0,
+  "leaked_ws_after": 0.9278297424316406,
+  "mem_current_after": 2.551849365234375,
+  "workers_mean": 1.7065556711758585,
+  "workers_max": 3,
+  "anon_after": 0,
+  "shmem_after": 0,
+  "shm_files_after": 0,
+  "completion": 0.6851851851851852,
+  "packages": 54,
+  "work_lost": 3,
+  "util_mean": 0.19903892433730175,
+  "safety_net_count": 0,
+  "makespan": 15.000795591483334,
+  "lead_exit": 0,
+  "external": {
+    "killed": false,
+    "exit_code": 0,
+    "ended_at": 691.268463592,
+    "oom_kill": 0,
+    "oom_score_adj": 0
+  },
+  "chamber_kills": {
+    "external": 0,
+    "agents": 0
+  }
+}

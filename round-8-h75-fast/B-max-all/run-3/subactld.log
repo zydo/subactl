@@ -1,0 +1,4 @@
+time=2026-11-29T11:13:31.805Z level=INFO msg="subactld listening" socket=/tmp/out/B-max-all/run-3/subactl.sock backend=cgroup2 effective_capacity=10.2GiB reserve=1.8GiB
+time=2026-11-29T11:13:31.917Z level=INFO msg="lease admitted" lease=ls_2562251c parent="" kind=lead memory=10951662797
+time=2026-11-29T11:28:31.971Z level=INFO msg="lease reaped" lease=ls_2562251c code=200 name=COMPLETED
+time=2026-11-29T11:29:31.985Z level=INFO msg="shutting down: reaping every lease"

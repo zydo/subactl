@@ -1,0 +1,41 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:accordion.d1 (pid 199950)
+  5m0s [lead] usage limit: killed subagent upgrade:use-callback-ref.d1 (pid 204277)
+  5m0s [lead] usage limit: killed subagent upgrade:use-controllable-state.d1 (pid 204352)
+ 5m12s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 413, "name": "OOM_LEASE_LIMIT", "lease": "ls_925b0e5f", "kind": "upgrade", "parent": "ls_4f4abfc4", "dimension": "memory", "mem_basis": "working_…
+ 5m12s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 12m1s [lead] ← bash #3 dispatching 45 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_57e266d9", "kind": "upgrade", "parent": "ls_4f4abfc4", "mem_basis": "working_set", "peak": 2406076416, "li…
+ 12m1s [lead] ⇢ [subactl events about your child agents since the last turn] ls_0018967d TERMINATED ls_01030e33 DONE ls_01030e33 TERMINATED ls_0118840f TERMINATED ls_02645f25 TERMINATED ls_0a225f88 TERMINATED ls_0abd…
+ 12m1s [lead] Checking once more for packages without a result.
+ 12m1s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+12m14s [lead] ← bash #4 dispatching 16 workers, at most 32 at a time { "code": 413, "name": "OOM_LEASE_LIMIT", "lease": "ls_8649574f", "kind": "upgrade", "parent": "ls_4f4abfc4", "dimension": "memory", "mem_basis": "working_…
+12m14s [lead] ⇢ [subactl events about your child agents since the last turn] ls_0657ba49 DONE ls_0657ba49 TERMINATED ls_07be216a TERMINATED ls_0aa8a00d DONE ls_0aa8a00d TERMINATED ls_0b365682 TERMINATED ls_0d4ada31 D…
+12m14s [lead] ⇢ [subactl control message from subactld] NEAR_LIMIT
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 83
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_16b628c7 TERMINATED ls_28a396c8 NEAR_LIMIT ls_28a396c8 TERMINATED ls_374dac27 TERMINATED ls_4326fac8 TERMINATED ls_58a3e668 NEAR_LIMIT l…
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max-r8/run-3/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_4f4abfc4",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 11853602816,
+  "limit": 11853605929,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 0
+  },
+  "message": "lead ls_4f4abfc4 completed: its main process exited with status 0.",
+  "at": "2026-11-29T16:52:16.026211835Z"
+}

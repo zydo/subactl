@@ -1,0 +1,285 @@
+time=2026-11-29T14:27:06.348Z level=WARN msg="--shrunk-refuses top is experimental: while capacity is shrunk, children are still admitted inside envelopes already given"
+time=2026-11-29T14:27:06.350Z level=INFO msg="subactld listening" socket=/tmp/out/B-max/run-5/subactl.sock backend=cgroup2 effective_capacity=10.2GiB reserve=1.8GiB
+time=2026-11-29T14:27:06.462Z level=INFO msg="lease admitted" lease=ls_a9b29531 parent="" kind=lead memory=10951662797
+time=2026-11-29T14:29:06.490Z level=INFO msg="lease admitted" lease=ls_0ff1ccf7 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:29:06.491Z level=INFO msg="lease admitted" lease=ls_06b7cefb parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:29:34.212Z level=INFO msg="lease admitted" lease=ls_99f2fa2e parent=ls_0ff1ccf7 kind=fix memory=1073741824
+time=2026-11-29T14:29:34.698Z level=INFO msg="lease admitted" lease=ls_91b95c2b parent=ls_06b7cefb kind=fix memory=1073741824
+time=2026-11-29T14:29:46.680Z level=INFO msg="lease admitted" lease=ls_59f53bf2 parent=ls_99f2fa2e kind=fix memory=1073741824
+time=2026-11-29T14:29:47.692Z level=INFO msg="lease admitted" lease=ls_843e0c27 parent=ls_91b95c2b kind=fix memory=1073741824
+time=2026-11-29T14:30:00.321Z level=INFO msg="lease reaped" lease=ls_59f53bf2 code=200 name=COMPLETED
+time=2026-11-29T14:30:00.340Z level=INFO msg="lease reaped" lease=ls_99f2fa2e code=200 name=COMPLETED
+time=2026-11-29T14:30:00.425Z level=INFO msg="lease reaped" lease=ls_0ff1ccf7 code=200 name=COMPLETED
+time=2026-11-29T14:30:00.430Z level=INFO msg="lease admitted" lease=ls_0986c47c parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:01.059Z level=INFO msg="lease reaped" lease=ls_0986c47c code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:30:01.066Z level=INFO msg="lease admitted" lease=ls_4cd5b13c parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:01.659Z level=INFO msg="lease reaped" lease=ls_4cd5b13c code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:30:01.664Z level=INFO msg="lease admitted" lease=ls_a87692a4 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:01.776Z level=INFO msg="lease reaped" lease=ls_843e0c27 code=200 name=COMPLETED
+time=2026-11-29T14:30:01.796Z level=INFO msg="lease reaped" lease=ls_91b95c2b code=200 name=COMPLETED
+time=2026-11-29T14:30:01.880Z level=INFO msg="lease reaped" lease=ls_06b7cefb code=200 name=COMPLETED
+time=2026-11-29T14:30:01.886Z level=INFO msg="lease admitted" lease=ls_4469701b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:27.458Z level=INFO msg="lease admitted" lease=ls_deabb782 parent=ls_4469701b kind=fix memory=1073741824
+time=2026-11-29T14:30:30.222Z level=INFO msg="lease reaped" lease=ls_a87692a4 code=200 name=COMPLETED
+time=2026-11-29T14:30:30.225Z level=INFO msg="lease admitted" lease=ls_185d212d parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:30.846Z level=INFO msg="lease reaped" lease=ls_185d212d code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:30:30.852Z level=INFO msg="lease admitted" lease=ls_b3cf0e8b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:38.111Z level=INFO msg="lease admitted" lease=ls_87d4ce20 parent=ls_deabb782 kind=fix memory=1073741824
+time=2026-11-29T14:30:53.489Z level=INFO msg="lease reaped" lease=ls_87d4ce20 code=200 name=COMPLETED
+time=2026-11-29T14:30:53.509Z level=INFO msg="lease reaped" lease=ls_deabb782 code=200 name=COMPLETED
+time=2026-11-29T14:30:53.597Z level=INFO msg="lease reaped" lease=ls_4469701b code=200 name=COMPLETED
+time=2026-11-29T14:30:53.602Z level=INFO msg="lease admitted" lease=ls_bf428854 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:30:56.061Z level=INFO msg="lease admitted" lease=ls_ea3934cb parent=ls_b3cf0e8b kind=fix memory=1073741824
+time=2026-11-29T14:31:06.808Z level=INFO msg="lease admitted" lease=ls_70a652a2 parent=ls_ea3934cb kind=fix memory=1073741824
+time=2026-11-29T14:31:22.132Z level=INFO msg="lease reaped" lease=ls_70a652a2 code=200 name=COMPLETED
+time=2026-11-29T14:31:22.152Z level=INFO msg="lease reaped" lease=ls_ea3934cb code=200 name=COMPLETED
+time=2026-11-29T14:31:22.229Z level=INFO msg="lease reaped" lease=ls_b3cf0e8b code=200 name=COMPLETED
+time=2026-11-29T14:31:22.234Z level=INFO msg="lease admitted" lease=ls_00bfdb1d parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:31:22.561Z level=INFO msg="lease admitted" lease=ls_104a8442 parent=ls_bf428854 kind=fix memory=1073741824
+time=2026-11-29T14:31:36.543Z level=INFO msg="lease admitted" lease=ls_50e3b653 parent=ls_104a8442 kind=fix memory=1073741824
+time=2026-11-29T14:31:49.274Z level=INFO msg="lease reaped" lease=ls_00bfdb1d code=200 name=COMPLETED
+time=2026-11-29T14:31:49.278Z level=INFO msg="lease admitted" lease=ls_c6d651a8 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:31:51.369Z level=INFO msg="lease reaped" lease=ls_50e3b653 code=200 name=COMPLETED
+time=2026-11-29T14:31:51.389Z level=INFO msg="lease reaped" lease=ls_104a8442 code=200 name=COMPLETED
+time=2026-11-29T14:31:51.468Z level=INFO msg="lease reaped" lease=ls_bf428854 code=200 name=COMPLETED
+time=2026-11-29T14:31:51.473Z level=INFO msg="lease admitted" lease=ls_7c3664d1 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:31:52.143Z level=INFO msg="lease reaped" lease=ls_7c3664d1 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:31:52.148Z level=INFO msg="lease admitted" lease=ls_4e74f931 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:06.544Z level=INFO msg="lease reaped" lease=ls_4e74f931 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:06.549Z level=INFO msg="lease admitted" lease=ls_6a173742 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:06.554Z level=INFO msg="lease reaped" lease=ls_6a173742 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:06.557Z level=INFO msg="lease admitted" lease=ls_20255c21 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:06.560Z level=INFO msg="lease reaped" lease=ls_c6d651a8 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:06.560Z level=INFO msg="lease reaped" lease=ls_20255c21 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:07.552Z level=INFO msg="lease admitted" lease=ls_48e9bda5 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:07.560Z level=INFO msg="lease reaped" lease=ls_48e9bda5 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:07.565Z level=INFO msg="lease admitted" lease=ls_80f6cd85 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:07.568Z level=INFO msg="lease reaped" lease=ls_80f6cd85 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:08.462Z level=INFO msg="lease admitted" lease=ls_7d6db7b4 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:08.470Z level=INFO msg="lease reaped" lease=ls_7d6db7b4 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:08.475Z level=INFO msg="lease admitted" lease=ls_b9da3d61 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:08.478Z level=INFO msg="lease reaped" lease=ls_b9da3d61 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:09.388Z level=INFO msg="lease admitted" lease=ls_4d76249b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:09.396Z level=INFO msg="lease reaped" lease=ls_4d76249b code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:09.401Z level=INFO msg="lease admitted" lease=ls_ef149a4a parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:09.406Z level=INFO msg="lease reaped" lease=ls_ef149a4a code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:10.454Z level=INFO msg="lease admitted" lease=ls_37531136 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:10.465Z level=INFO msg="lease reaped" lease=ls_37531136 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:10.470Z level=INFO msg="lease admitted" lease=ls_5689a40e parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:10.475Z level=INFO msg="lease reaped" lease=ls_5689a40e code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:10.479Z level=INFO msg="lease admitted" lease=ls_d0df8a06 parent=ls_a9b29531 kind=runaway memory=268435456
+time=2026-11-29T14:32:10.483Z level=INFO msg="lease reaped" lease=ls_d0df8a06 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:11.470Z level=INFO msg="lease admitted" lease=ls_64a83feb parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:11.478Z level=INFO msg="lease admitted" lease=ls_2f98fb01 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:11.486Z level=INFO msg="lease reaped" lease=ls_64a83feb code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:11.489Z level=INFO msg="lease reaped" lease=ls_2f98fb01 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:12.359Z level=INFO msg="lease admitted" lease=ls_eb582937 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:12.368Z level=INFO msg="lease reaped" lease=ls_eb582937 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:12.433Z level=INFO msg="lease admitted" lease=ls_d88a75e7 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:12.442Z level=INFO msg="lease reaped" lease=ls_d88a75e7 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:13.698Z level=INFO msg="lease admitted" lease=ls_b0b4979f parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:13.707Z level=INFO msg="lease reaped" lease=ls_b0b4979f code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:13.742Z level=INFO msg="lease admitted" lease=ls_2b4a4331 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:13.750Z level=INFO msg="lease reaped" lease=ls_2b4a4331 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:14.383Z level=INFO msg="lease admitted" lease=ls_2d616d73 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:14.393Z level=INFO msg="lease reaped" lease=ls_2d616d73 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:14.408Z level=INFO msg="lease admitted" lease=ls_29680186 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:14.414Z level=INFO msg="lease reaped" lease=ls_29680186 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:15.448Z level=INFO msg="lease admitted" lease=ls_f0a82029 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:15.458Z level=INFO msg="lease reaped" lease=ls_f0a82029 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:15.504Z level=INFO msg="lease admitted" lease=ls_e3cd1e22 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:15.513Z level=INFO msg="lease reaped" lease=ls_e3cd1e22 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:16.760Z level=INFO msg="lease admitted" lease=ls_a2766d17 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:16.775Z level=INFO msg="lease reaped" lease=ls_a2766d17 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:16.896Z level=INFO msg="lease admitted" lease=ls_e579dd30 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:16.902Z level=INFO msg="lease reaped" lease=ls_e579dd30 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:17.356Z level=INFO msg="lease admitted" lease=ls_f4ae481b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:17.364Z level=INFO msg="lease reaped" lease=ls_f4ae481b code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:17.372Z level=INFO msg="lease admitted" lease=ls_117b4f7f parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:17.378Z level=INFO msg="lease reaped" lease=ls_117b4f7f code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:18.427Z level=INFO msg="lease admitted" lease=ls_f9a4756a parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:18.434Z level=INFO msg="lease reaped" lease=ls_f9a4756a code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:18.771Z level=INFO msg="lease admitted" lease=ls_cc2df822 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:18.778Z level=INFO msg="lease reaped" lease=ls_cc2df822 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:19.791Z level=INFO msg="lease admitted" lease=ls_ecd8d0cf parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:19.801Z level=INFO msg="lease reaped" lease=ls_ecd8d0cf code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:20.098Z level=INFO msg="lease admitted" lease=ls_418433e9 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:20.107Z level=INFO msg="lease reaped" lease=ls_418433e9 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:20.494Z level=INFO msg="lease admitted" lease=ls_766cd415 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:20.503Z level=INFO msg="lease reaped" lease=ls_766cd415 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:20.565Z level=INFO msg="lease admitted" lease=ls_81fc316f parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:20.573Z level=INFO msg="lease reaped" lease=ls_81fc316f code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:21.682Z level=INFO msg="lease admitted" lease=ls_a5a174e3 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:21.689Z level=INFO msg="lease reaped" lease=ls_a5a174e3 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:21.972Z level=INFO msg="lease admitted" lease=ls_71cc6797 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:21.987Z level=INFO msg="lease reaped" lease=ls_71cc6797 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:22.999Z level=INFO msg="lease admitted" lease=ls_1ef39775 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:23.009Z level=INFO msg="lease reaped" lease=ls_1ef39775 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:23.179Z level=INFO msg="lease admitted" lease=ls_3e243a64 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:23.187Z level=INFO msg="lease reaped" lease=ls_3e243a64 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:23.598Z level=INFO msg="lease admitted" lease=ls_883b020f parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:23.605Z level=INFO msg="lease reaped" lease=ls_883b020f code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:23.674Z level=INFO msg="lease admitted" lease=ls_bfe445be parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:23.683Z level=INFO msg="lease reaped" lease=ls_bfe445be code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:24.407Z level=INFO msg="lease admitted" lease=ls_0b4207f5 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:24.409Z level=INFO msg="lease admitted" lease=ls_f3f2d9d9 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:24.416Z level=INFO msg="lease reaped" lease=ls_0b4207f5 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:24.417Z level=INFO msg="lease reaped" lease=ls_f3f2d9d9 code=520 name=EXTERNAL_ABORT
+time=2026-11-29T14:32:27.094Z level=INFO msg="lease admitted" lease=ls_c3d1dbca parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:27.271Z level=INFO msg="lease admitted" lease=ls_81a8d946 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:46.779Z level=INFO msg="lease reaped" lease=ls_81a8d946 code=200 name=COMPLETED
+time=2026-11-29T14:32:47.758Z level=INFO msg="lease admitted" lease=ls_4eaaf227 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:32:55.542Z level=INFO msg="lease reaped" lease=ls_c3d1dbca code=200 name=COMPLETED
+time=2026-11-29T14:33:12.586Z level=INFO msg="lease admitted" lease=ls_2cd12fcf parent=ls_4eaaf227 kind=fix memory=1073741824
+time=2026-11-29T14:33:23.318Z level=INFO msg="lease admitted" lease=ls_6b4ec2fa parent=ls_2cd12fcf kind=fix memory=1073741824
+time=2026-11-29T14:33:36.438Z level=INFO msg="lease reaped" lease=ls_6b4ec2fa code=200 name=COMPLETED
+time=2026-11-29T14:33:36.459Z level=INFO msg="lease reaped" lease=ls_2cd12fcf code=200 name=COMPLETED
+time=2026-11-29T14:33:36.530Z level=INFO msg="lease reaped" lease=ls_4eaaf227 code=200 name=COMPLETED
+time=2026-11-29T14:33:36.550Z level=INFO msg="lease admitted" lease=ls_1dea3d0d parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:33:36.550Z level=INFO msg="lease admitted" lease=ls_af211de0 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:34:03.923Z level=INFO msg="lease admitted" lease=ls_75b58231 parent=ls_af211de0 kind=fix memory=1073741824
+time=2026-11-29T14:34:05.609Z level=INFO msg="lease admitted" lease=ls_e6b91949 parent=ls_1dea3d0d kind=fix memory=1073741824
+time=2026-11-29T14:34:15.917Z level=INFO msg="lease admitted" lease=ls_bd021ae8 parent=ls_75b58231 kind=fix memory=1073741824
+time=2026-11-29T14:34:18.759Z level=INFO msg="lease admitted" lease=ls_bc8ea5ee parent=ls_e6b91949 kind=fix memory=1073741824
+time=2026-11-29T14:34:31.736Z level=INFO msg="lease reaped" lease=ls_bd021ae8 code=200 name=COMPLETED
+time=2026-11-29T14:34:31.756Z level=INFO msg="lease reaped" lease=ls_75b58231 code=200 name=COMPLETED
+time=2026-11-29T14:34:31.804Z level=INFO msg="lease reaped" lease=ls_af211de0 code=200 name=COMPLETED
+time=2026-11-29T14:34:31.813Z level=INFO msg="lease admitted" lease=ls_f9c1d5b0 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:34:32.652Z level=INFO msg="lease reaped" lease=ls_f9c1d5b0 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:34:32.657Z level=INFO msg="lease admitted" lease=ls_fafe89d5 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:34:32.674Z level=INFO msg="lease reaped" lease=ls_bc8ea5ee code=200 name=COMPLETED
+time=2026-11-29T14:34:32.696Z level=INFO msg="lease reaped" lease=ls_e6b91949 code=200 name=COMPLETED
+time=2026-11-29T14:34:32.778Z level=INFO msg="lease reaped" lease=ls_1dea3d0d code=200 name=COMPLETED
+time=2026-11-29T14:34:33.405Z level=INFO msg="lease admitted" lease=ls_dd47c15a parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:34:34.276Z level=INFO msg="lease reaped" lease=ls_dd47c15a code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:34:34.402Z level=INFO msg="lease admitted" lease=ls_80d5a61a parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:35:01.502Z level=INFO msg="lease admitted" lease=ls_05cb8278 parent=ls_fafe89d5 kind=fix memory=1073741824
+time=2026-11-29T14:35:07.152Z level=INFO msg="lease admitted" lease=ls_ec2c02ca parent=ls_80d5a61a kind=fix memory=1073741824
+time=2026-11-29T14:35:14.591Z level=INFO msg="lease admitted" lease=ls_8ffba09d parent=ls_05cb8278 kind=fix memory=1073741824
+time=2026-11-29T14:35:24.489Z level=INFO msg="lease admitted" lease=ls_1e59a057 parent=ls_ec2c02ca kind=fix memory=1073741824
+time=2026-11-29T14:35:28.395Z level=INFO msg="lease reaped" lease=ls_8ffba09d code=200 name=COMPLETED
+time=2026-11-29T14:35:28.416Z level=INFO msg="lease reaped" lease=ls_05cb8278 code=200 name=COMPLETED
+time=2026-11-29T14:35:28.488Z level=INFO msg="lease reaped" lease=ls_fafe89d5 code=200 name=COMPLETED
+time=2026-11-29T14:35:29.459Z level=INFO msg="lease admitted" lease=ls_feb2b605 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:35:43.379Z level=INFO msg="lease reaped" lease=ls_1e59a057 code=200 name=COMPLETED
+time=2026-11-29T14:35:43.400Z level=INFO msg="lease reaped" lease=ls_ec2c02ca code=200 name=COMPLETED
+time=2026-11-29T14:35:43.447Z level=INFO msg="lease reaped" lease=ls_80d5a61a code=200 name=COMPLETED
+time=2026-11-29T14:35:43.452Z level=INFO msg="lease admitted" lease=ls_e71d4751 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:35:56.171Z level=INFO msg="lease admitted" lease=ls_911422cd parent=ls_feb2b605 kind=fix memory=1073741824
+time=2026-11-29T14:36:02.536Z level=INFO msg="lease admitted" lease=ls_f54c8460 parent=ls_e71d4751 kind=fix memory=1073741824
+time=2026-11-29T14:36:07.011Z level=INFO msg="lease reaped" lease=ls_f54c8460 code=200 name=COMPLETED
+time=2026-11-29T14:36:07.081Z level=INFO msg="lease reaped" lease=ls_e71d4751 code=200 name=COMPLETED
+time=2026-11-29T14:36:07.085Z level=INFO msg="lease admitted" lease=ls_d85ed707 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:36:08.116Z level=INFO msg="lease admitted" lease=ls_d628d172 parent=ls_911422cd kind=fix memory=1073741824
+time=2026-11-29T14:36:22.631Z level=INFO msg="lease reaped" lease=ls_d628d172 code=200 name=COMPLETED
+time=2026-11-29T14:36:22.652Z level=INFO msg="lease reaped" lease=ls_911422cd code=200 name=COMPLETED
+time=2026-11-29T14:36:22.713Z level=INFO msg="lease reaped" lease=ls_feb2b605 code=200 name=COMPLETED
+time=2026-11-29T14:36:23.365Z level=INFO msg="lease admitted" lease=ls_17c4ca58 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:36:26.443Z level=INFO msg="lease reaped" lease=ls_d85ed707 code=200 name=COMPLETED
+time=2026-11-29T14:36:26.448Z level=INFO msg="lease admitted" lease=ls_7c51b92c parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:36:42.769Z level=INFO msg="lease admitted" lease=ls_e90bf7d9 parent=ls_17c4ca58 kind=fix memory=1073741824
+time=2026-11-29T14:36:46.049Z level=INFO msg="lease reaped" lease=ls_7c51b92c code=200 name=COMPLETED
+time=2026-11-29T14:36:46.395Z level=INFO msg="lease admitted" lease=ls_64ae3c6c parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:36:47.275Z level=INFO msg="lease reaped" lease=ls_e90bf7d9 code=200 name=COMPLETED
+time=2026-11-29T14:36:47.354Z level=INFO msg="lease reaped" lease=ls_17c4ca58 code=200 name=COMPLETED
+time=2026-11-29T14:36:47.359Z level=INFO msg="lease admitted" lease=ls_f9e9b4ea parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:36:47.994Z level=INFO msg="lease reaped" lease=ls_f9e9b4ea code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:36:48.382Z level=INFO msg="lease admitted" lease=ls_1e601594 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:37:14.874Z level=INFO msg="lease admitted" lease=ls_0f4d6ffa parent=ls_64ae3c6c kind=fix memory=1073741824
+time=2026-11-29T14:37:17.714Z level=INFO msg="lease admitted" lease=ls_f9d5c3d0 parent=ls_1e601594 kind=fix memory=1073741824
+time=2026-11-29T14:37:27.909Z level=INFO msg="lease admitted" lease=ls_086d634c parent=ls_0f4d6ffa kind=fix memory=1073741824
+time=2026-11-29T14:37:31.942Z level=INFO msg="lease admitted" lease=ls_116552fb parent=ls_f9d5c3d0 kind=fix memory=1073741824
+time=2026-11-29T14:37:41.875Z level=INFO msg="lease reaped" lease=ls_086d634c code=200 name=COMPLETED
+time=2026-11-29T14:37:41.889Z level=INFO msg="lease reaped" lease=ls_0f4d6ffa code=200 name=COMPLETED
+time=2026-11-29T14:37:41.968Z level=INFO msg="lease reaped" lease=ls_64ae3c6c code=200 name=COMPLETED
+time=2026-11-29T14:37:41.974Z level=INFO msg="lease admitted" lease=ls_1e0213fe parent=ls_a9b29531 kind=runaway memory=268435456
+time=2026-11-29T14:37:42.506Z level=INFO msg="lease admitted" lease=ls_985520db parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:37:46.548Z level=INFO msg="lease reaped" lease=ls_116552fb code=200 name=COMPLETED
+time=2026-11-29T14:37:46.568Z level=INFO msg="lease reaped" lease=ls_f9d5c3d0 code=200 name=COMPLETED
+time=2026-11-29T14:37:46.621Z level=INFO msg="lease reaped" lease=ls_1e601594 code=200 name=COMPLETED
+time=2026-11-29T14:37:46.700Z level=INFO msg="lease admitted" lease=ls_f84e5e89 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:37:47.584Z level=INFO msg="lease reaped" lease=ls_f84e5e89 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:37:47.593Z level=INFO msg="lease admitted" lease=ls_8bbb21ec parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:37:55.356Z level=INFO msg="lease reaped" lease=ls_1e0213fe code=414 name=OUTPUT_EXCEEDED
+time=2026-11-29T14:38:06.798Z level=INFO msg="lease admitted" lease=ls_9bda87bb parent=ls_8bbb21ec kind=fix memory=1073741824
+time=2026-11-29T14:38:08.159Z level=INFO msg="lease admitted" lease=ls_5f2b2b0a parent=ls_985520db kind=fix memory=1073741824
+time=2026-11-29T14:38:11.330Z level=INFO msg="lease reaped" lease=ls_9bda87bb code=200 name=COMPLETED
+time=2026-11-29T14:38:11.400Z level=INFO msg="lease reaped" lease=ls_8bbb21ec code=200 name=COMPLETED
+time=2026-11-29T14:38:12.722Z level=INFO msg="lease admitted" lease=ls_92e73efc parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:38:18.878Z level=INFO msg="lease admitted" lease=ls_7f6bdd69 parent=ls_5f2b2b0a kind=fix memory=1073741824
+time=2026-11-29T14:38:33.390Z level=INFO msg="lease reaped" lease=ls_7f6bdd69 code=200 name=COMPLETED
+time=2026-11-29T14:38:33.406Z level=INFO msg="lease reaped" lease=ls_5f2b2b0a code=200 name=COMPLETED
+time=2026-11-29T14:38:33.458Z level=INFO msg="lease reaped" lease=ls_985520db code=200 name=COMPLETED
+time=2026-11-29T14:38:34.360Z level=INFO msg="lease admitted" lease=ls_9b2dfe85 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:38:34.970Z level=INFO msg="lease reaped" lease=ls_9b2dfe85 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:38:35.385Z level=INFO msg="lease admitted" lease=ls_6b748f3b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:38:38.042Z level=INFO msg="lease admitted" lease=ls_a292f3e5 parent=ls_92e73efc kind=fix memory=1073741824
+time=2026-11-29T14:38:48.711Z level=INFO msg="lease admitted" lease=ls_327076f3 parent=ls_a292f3e5 kind=fix memory=1073741824
+time=2026-11-29T14:39:02.028Z level=INFO msg="lease reaped" lease=ls_6b748f3b code=200 name=COMPLETED
+time=2026-11-29T14:39:02.043Z level=INFO msg="lease admitted" lease=ls_3dd34115 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:02.693Z level=INFO msg="lease reaped" lease=ls_3dd34115 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:39:02.713Z level=INFO msg="lease admitted" lease=ls_ecc235f9 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:03.831Z level=INFO msg="lease reaped" lease=ls_327076f3 code=200 name=COMPLETED
+time=2026-11-29T14:39:03.852Z level=INFO msg="lease reaped" lease=ls_a292f3e5 code=200 name=COMPLETED
+time=2026-11-29T14:39:03.907Z level=INFO msg="lease reaped" lease=ls_92e73efc code=200 name=COMPLETED
+time=2026-11-29T14:39:04.397Z level=INFO msg="lease admitted" lease=ls_b120342f parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:05.061Z level=INFO msg="lease reaped" lease=ls_b120342f code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:39:05.096Z level=INFO msg="lease admitted" lease=ls_668a13e5 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:28.920Z level=INFO msg="lease reaped" lease=ls_ecc235f9 code=200 name=COMPLETED
+time=2026-11-29T14:39:29.075Z level=INFO msg="lease admitted" lease=ls_82a75216 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:32.096Z level=INFO msg="lease admitted" lease=ls_f6647af3 parent=ls_668a13e5 kind=fix memory=1073741824
+time=2026-11-29T14:39:43.812Z level=INFO msg="lease reaped" lease=ls_f6647af3 code=200 name=COMPLETED
+time=2026-11-29T14:39:43.919Z level=INFO msg="lease reaped" lease=ls_668a13e5 code=200 name=COMPLETED
+time=2026-11-29T14:39:43.934Z level=INFO msg="lease admitted" lease=ls_fce83cf9 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:54.665Z level=INFO msg="lease reaped" lease=ls_82a75216 code=200 name=COMPLETED
+time=2026-11-29T14:39:55.218Z level=INFO msg="lease admitted" lease=ls_ac16246e parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:55.861Z level=INFO msg="lease reaped" lease=ls_ac16246e code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:39:55.957Z level=INFO msg="lease admitted" lease=ls_b605079b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:39:56.595Z level=INFO msg="lease reaped" lease=ls_b605079b code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:39:56.922Z level=INFO msg="lease admitted" lease=ls_e50cd73e parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:12.020Z level=INFO msg="lease reaped" lease=ls_fce83cf9 code=200 name=COMPLETED
+time=2026-11-29T14:40:12.302Z level=INFO msg="lease admitted" lease=ls_9d0eca8b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:12.959Z level=INFO msg="lease reaped" lease=ls_9d0eca8b code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:40:12.969Z level=INFO msg="lease admitted" lease=ls_b27b2b40 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:22.421Z level=INFO msg="lease admitted" lease=ls_b5678af7 parent=ls_e50cd73e kind=fix memory=1073741824
+time=2026-11-29T14:40:33.225Z level=INFO msg="lease admitted" lease=ls_23b6c8f6 parent=ls_b5678af7 kind=fix memory=1073741824
+time=2026-11-29T14:40:39.134Z level=INFO msg="lease reaped" lease=ls_b27b2b40 code=200 name=COMPLETED
+time=2026-11-29T14:40:39.140Z level=INFO msg="lease admitted" lease=ls_ad64c9b6 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:39.981Z level=INFO msg="lease reaped" lease=ls_ad64c9b6 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:40:40.305Z level=INFO msg="lease admitted" lease=ls_cc6a7413 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:48.238Z level=INFO msg="lease reaped" lease=ls_23b6c8f6 code=200 name=COMPLETED
+time=2026-11-29T14:40:48.258Z level=INFO msg="lease reaped" lease=ls_b5678af7 code=200 name=COMPLETED
+time=2026-11-29T14:40:48.344Z level=INFO msg="lease reaped" lease=ls_e50cd73e code=200 name=COMPLETED
+time=2026-11-29T14:40:49.598Z level=INFO msg="lease admitted" lease=ls_33e04438 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:50.250Z level=INFO msg="lease reaped" lease=ls_33e04438 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:40:50.391Z level=INFO msg="lease admitted" lease=ls_7375040d parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:40:51.066Z level=INFO msg="lease reaped" lease=ls_7375040d code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:40:51.315Z level=INFO msg="lease admitted" lease=ls_f5d10fa5 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:05.664Z level=INFO msg="lease admitted" lease=ls_fd3c2be5 parent=ls_cc6a7413 kind=fix memory=1073741824
+time=2026-11-29T14:41:10.404Z level=INFO msg="lease admitted" lease=ls_f7d7a2d6 parent=ls_f5d10fa5 kind=fix memory=1073741824
+time=2026-11-29T14:41:14.846Z level=INFO msg="lease admitted" lease=ls_550b887a parent=ls_f7d7a2d6 kind=fix memory=1073741824
+time=2026-11-29T14:41:16.352Z level=INFO msg="lease admitted" lease=ls_4fd93ea2 parent=ls_fd3c2be5 kind=fix memory=1073741824
+time=2026-11-29T14:41:22.081Z level=INFO msg="lease reaped" lease=ls_550b887a code=200 name=COMPLETED
+time=2026-11-29T14:41:22.102Z level=INFO msg="lease reaped" lease=ls_f7d7a2d6 code=200 name=COMPLETED
+time=2026-11-29T14:41:22.192Z level=INFO msg="lease reaped" lease=ls_f5d10fa5 code=200 name=COMPLETED
+time=2026-11-29T14:41:23.365Z level=INFO msg="lease admitted" lease=ls_c56aec59 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:32.006Z level=INFO msg="lease reaped" lease=ls_4fd93ea2 code=200 name=COMPLETED
+time=2026-11-29T14:41:32.027Z level=INFO msg="lease reaped" lease=ls_fd3c2be5 code=200 name=COMPLETED
+time=2026-11-29T14:41:32.087Z level=INFO msg="lease reaped" lease=ls_cc6a7413 code=200 name=COMPLETED
+time=2026-11-29T14:41:32.285Z level=INFO msg="lease admitted" lease=ls_8c44a36b parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:32.977Z level=INFO msg="lease reaped" lease=ls_8c44a36b code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:41:33.522Z level=INFO msg="lease admitted" lease=ls_cc065fa2 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:34.177Z level=INFO msg="lease reaped" lease=ls_cc065fa2 code=413 name=OOM_LEASE_LIMIT
+time=2026-11-29T14:41:34.779Z level=INFO msg="lease admitted" lease=ls_e4fe9249 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:42.668Z level=INFO msg="lease admitted" lease=ls_be900717 parent=ls_c56aec59 kind=fix memory=1073741824
+time=2026-11-29T14:41:47.054Z level=INFO msg="lease reaped" lease=ls_be900717 code=200 name=COMPLETED
+time=2026-11-29T14:41:47.137Z level=INFO msg="lease reaped" lease=ls_c56aec59 code=200 name=COMPLETED
+time=2026-11-29T14:41:47.203Z level=INFO msg="lease admitted" lease=ls_150e26b0 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:41:54.096Z level=INFO msg="lease admitted" lease=ls_6b8dfbb0 parent=ls_e4fe9249 kind=fix memory=1073741824
+time=2026-11-29T14:41:58.762Z level=INFO msg="lease reaped" lease=ls_6b8dfbb0 code=200 name=COMPLETED
+time=2026-11-29T14:41:58.836Z level=INFO msg="lease reaped" lease=ls_e4fe9249 code=200 name=COMPLETED
+time=2026-11-29T14:41:59.098Z level=INFO msg="lease admitted" lease=ls_2e8f2d55 parent=ls_a9b29531 kind=upgrade memory=3670016000
+time=2026-11-29T14:42:06.592Z level=INFO msg="lease reaped" lease=ls_2e8f2d55 code=499 name=KILLED
+time=2026-11-29T14:42:06.621Z level=INFO msg="lease reaped" lease=ls_150e26b0 code=499 name=KILLED
+time=2026-11-29T14:42:06.632Z level=INFO msg="lease reaped" lease=ls_a9b29531 code=200 name=COMPLETED
+time=2026-11-29T14:43:06.655Z level=INFO msg="shutting down: reaping every lease"

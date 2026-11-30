@@ -1,0 +1,56 @@
+    0s [lead] I'll read the package list first.
+    0s [lead] → bash #1 {"command":"\"$TASK_DIR/list.sh\" | head -n \"${MAX_PACKAGES:-1000}\"","timeout":60}
+    0s [lead] ← bash #1 accessible-icon accordion alert-dialog announce arrow aspect-ratio avatar checkbox collapsible collection compose-refs context context-menu dialog direction dismissable-layer dropdown-menu focus-guard…
+  2m0s [lead] One worker per package, in parallel.
+  2m0s [lead] → bash #2 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+  5m0s [lead] usage limit: killed subagent upgrade:toggle.d1 (pid 211384)
+  5m0s [lead] usage limit: killed subagent upgrade:toggle-group.d1 (pid 212231)
+  5m0s [lead] usage limit: killed subagent upgrade:tooltip.d1 (pid 215088)
+ 5m14s [lead] ← bash #2 dispatching 55 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_285edada", "kind": "upgrade", "parent": "ls_d8011f2a", "mem_basis": "working_set", "peak": 1930203136, "li…
+ 5m14s [lead] ! llm: usage limit reached
+ 5m21s [lead] Some workers did not report back. Dispatching those again.
+ 5m21s [lead] → bash #3 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #3 dispatching 45 workers, at most 32 at a time { "code": 200, "name": "COMPLETED", "lease": "ls_471be9b6", "kind": "upgrade", "parent": "ls_d8011f2a", "mem_basis": "working_set", "peak": 1773776896, "li…
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_01eaa3cb DONE ls_01eaa3cb TERMINATED ls_028f6d8e TERMINATED ls_066f52f6 DONE ls_066f52f6 TERMINATED ls_08c89998 TERMINATED ls_0a2ea9b8 T…
+ 15m0s [lead] Checking once more for packages without a result.
+ 15m0s [lead] → bash #4 {"command":"\"$TASK_DIR/dispatch.sh\"","timeout":780}
+ 15m0s [lead] ← bash #4 dispatching 21 workers, at most 32 at a time no time left
+ 15m0s [lead] ⇢ [subactl events about your child agents since the last turn] ls_055dac70 TERMINATED ls_07100cdf DONE ls_07100cdf TERMINATED ls_0bf2d4af DONE ls_0bf2d4af TERMINATED ls_0c12fd29 DONE ls_0c12fd29 TERMINA…
+ 15m0s [lead] Time is up. Collecting results.
+ 15m0s [lead] → bash #5 {"command":"ls \"$RUN_DIR/results\" | wc -l","timeout":60}
+ 15m0s [lead] ← bash #5 73
+ 15m0s [lead] Done.
+ 15m0s [lead] finished; run directory: /tmp/out/B-max-r4/run-3/run
+{
+  "code": 200,
+  "name": "COMPLETED",
+  "lease": "ls_d8011f2a",
+  "kind": "lead",
+  "mem_basis": "working_set",
+  "peak": 8569352192,
+  "limit": 12369002005,
+  "enforcement": "hard",
+  "evidence": {
+    "exit_code": 0,
+    "reaped_pids": 49,
+    "top_procs": [
+      {
+        "memory": 10715136,
+        "name": "subactl",
+        "pid": 283388
+      },
+      {
+        "memory": 10706944,
+        "name": "subactl",
+        "pid": 284944
+      },
+      {
+        "memory": 10522624,
+        "name": "subactl",
+        "pid": 284454
+      }
+    ]
+  },
+  "message": "lead ls_d8011f2a completed: its main process exited with status 0.",
+  "at": "2026-11-30T01:00:02.488252493Z"
+}
