@@ -100,32 +100,50 @@ subactl is developed against a benchmark: a minimal multi-agent harness
 upgrading the [radix-ui/primitives](https://github.com/radix-ui/primitives)
 component library to React 19, one worker per package, each with its own
 dev server and browser, run in a 12GiB "blast chamber" on a physical
-Linux machine. Round 7 sets subactl against what a harness can do
-without it, on the same machine ([runs](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)):
+Linux machine. Round 8 sets subactl against the best a harness can do
+without it, a cgroup per worker and a cap of three, on the same machine,
+from the same commit, five runs each ([runs](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8)).
+
+With 75% of the chamber taken by a process the user cannot lose, as an
+IDE or a browser would be (radix-h4-protected, [runs](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h4-protected)):
+
+| | packages done | chamber out of memory | user's process killed | agent processes killed by the chamber |
+| --- | --- | --- | --- | --- |
+| a cgroup per worker, a cap of three | 27% | 820 to 1,189 times per run | never | 36 to 39 per run |
+| subactl, fixed envelopes, with `--shrunk-refuses top` (experimental) | 39% | never | never | none |
+| subactl, suggested envelopes, with `--shrunk-refuses top` (experimental) | 54% | never | never | none |
+| the same two at a reserve of 8% | 61%, 63% | never | never | none |
+
+**Under that pressure subactl wins**: with suggested envelopes it does
+twice what the cgroups and the cap do, and at a reserve of 8% both
+subactl groups more than twice.
+Where the user's process could be killed (radix-h4, round 7), the cgroups
+and the cap completed 68% against subactl's 36%, but only because the
+chamber's OOM killer killed the user's process in every run.
+
+With no more than 30% taken (radix):
 
 | | packages done | chamber out of memory | processes left behind |
 | --- | --- | --- | --- |
-| no isolation | 4% | in every run | up to 116 per run |
-| a cap of four workers, process-group kills | 37% | 117k to 213k times per run | up to 46 per run |
-| a cgroup per worker, a cap of three | 68% | never | none |
-| subactl, fixed envelopes | 56% | never | none |
-| subactl, suggested envelopes | 67% | never | none |
+| a cgroup per worker, a cap of three | 69% | never | none |
+| subactl, fixed envelopes, with `--shrunk-refuses top` (experimental) | 60% | never | none |
+| subactl, suggested envelopes, with `--shrunk-refuses top` (experimental) | 67% | never | none |
+| the same two at a reserve of 8% | 69%, 68% | never | none |
 
-With 75% of the chamber taken by something else (radix-h4), the cgroups
-and the cap still completed 68% but filled the chamber 1 to 9 times a
-run; subactl with fixed envelopes completed 36% and never filled it.
+**Here they tie**, once subactl's reserve is 8% rather than the 15% the
+benchmark used until now. Earlier rounds, on other commits, put the
+alternatives below both: no isolation completed 4% and left up to 116
+processes a run (round 3); a cap of four workers with process-group
+kills, 37%, filling the chamber 117k to 213k times a run (round 7,
+provisional runs).
 
-So what subactl adds over a cgroup per worker is not more work done: with
-suggested envelopes it does as much on this task, with fixed ones less,
-and under heavy outside pressure it trades work for never letting the
-machine run out. What it adds is that the machine never runs out, nothing
-is left behind however a process was started, every lease's end has a
-code and a reason, and the planner is told before anything is ended. A
-cap alone gets 90% of the way in completion from no isolation to round
-4's subactl with the scenario's 9GiB lead (41%), 64% of the way to
-subactl's fixed envelopes above and 52% to its suggested ones, but it
-leaves processes behind and fills the chamber every run. The details, how the gap was taken apart, and what
-did not work are in [docs/benchmark.md](docs/benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap).
+So subactl does at least as much work as a cgroup per worker with a
+cap, and under outside pressure more, without filling the machine or
+killing the user's process to make room. Beyond that, nothing is left
+behind however a process was started, every lease's end has a code and
+a reason, and the planner is told before anything is ended. The details,
+the reserve curve, why `--shrunk-refuses top` is not yet the default, and
+what did not work are in [docs/benchmark.md](docs/benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap).
 
 ## Documentation
 

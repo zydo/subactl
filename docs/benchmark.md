@@ -139,69 +139,171 @@ is a cgroup.
 
 ### What subactl adds over a cgroup and a cap
 
-Round 7 (five runs per group, [runs and reports](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)) sets subactl
-against what a harness can build without it. Groups A, A2 and C are
-earlier runs kept for reference, B is round 4's; every other group ran
-on one machine in one day, from the commits the round's
-[README](../examples/mini-agent/bench/results/round-7/README.md) names.
+Round 8 sets subactl against the best a harness can build without it:
+A4, a nested cgroup per worker with B's envelopes and a cap of three. Five
+runs per group; every group in the two tables below ran on one machine on
+2026-11-28 and 29, from one commit (`551338b`); runs and reports:
+[radix](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8),
+[radix-h4-protected](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h4-protected)
+(and the round's [README](../examples/mini-agent/bench/results/round-8/README.md)).
+subactl's groups run with `--shrunk-refuses top`, which stays
+experimental: under the default, `all`, a lead given the whole capacity
+starts no worker at all ([below](#which---shrunk-refuses-is-the-default)).
 
-**On the same machine** (radix.yaml): the choice a user has on one 12GiB
-machine.
+**Under interference, the user's process protected** (radix-h4-protected.yaml):
+a process that is not an agent takes 75% of the chamber (9GiB) from 5m30s
+for four minutes, at oom_score_adj −1000, as the user's IDE or browser
+would be, so that the kernel cannot take it. The agents run at 200 in
+every group, as subactl's shim sets them.
+
+| group | packages done | chamber cap hits | user's process killed | agent processes killed by the chamber's cap | safety-net kills | workers at once, mean / most |
+| --- | --- | --- | --- | --- | --- | --- |
+| A4, a nested cgroup per worker, a cap of three | 27% (22–30) | 820–1,189 a run | never | 36–39 a run | – | 1.2 / 3 |
+| B-max, subactl, fixed envelopes, with `--shrunk-refuses top` (experimental) | 39% (35–41) | 0 | never | 0 | 0–1 | 1.2 / 2 |
+| C-max, subactl, suggested envelopes, with `--shrunk-refuses top` (experimental) | 54% (48–63) | 0 | never | 0 | 1–2 | 1.7 / 4 |
+| B-max, reserve 8% | 61% (59–65) | 0 | never | 0 | 1 | 1.9 / 3 |
+| C-max, reserve 8% | 63% (57–67) | 0 | never | 0 | 1–2 | 2.2 / 4 |
+
+**Here subactl wins.** C-max completes twice what A4 does, and at a
+reserve of 8% both subactl groups complete 61–63%, more than twice A4's
+27%. A4 fills the chamber 820 to 1,189 times a run and the kernel kills
+36 to 39 agent processes a run; subactl never fills it, and ends at most
+two leases a run through the safety net, each after a warning.
+
+**Under interference, the user's process not protected** (radix-h4.yaml,
+round 7, [runs](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-7-h4)):
+A4 completed 68% (67–69) against B-max's 36% (30–39), **because the
+chamber's OOM killer killed the user's process** in every A4 run, 359 to
+364 seconds in, about four minutes before it was due to end: at the
+default oom_score_adj of 0, as the agents had then, it was the largest
+process there. A4 kept its work by losing the user's. B-max never filled
+the chamber, and the process held its 9GiB to the end. Round 7 did not
+record the process's exit; this is inferred from its memory in the
+one-second series ([round-7-h4](../examples/mini-agent/bench/results/round-7-h4/README.md#what-became-of-the-external-process-in-a4)).
+Round 8 records it, and kills it in no run.
+
+**Without interference** (radix.yaml; the external process takes 30% at
+7m, and is not killed in any run):
 
 | group | packages done | chamber cap hits | processes left | subtasks lost | workers at once, mean / most |
 | --- | --- | --- | --- | --- | --- |
-| A, no isolation | 4% | every run | up to 116 | 1–31 | – |
-| A2, a cap of four, process-group kills | 37% (31–41) | 116,587–212,865 a run | 0–46 | 3–4 | – |
-| A4, a nested cgroup per worker, a cap of three | 68% (67–69) | 0 | 0 | 1–3 | 1.8 / 3 |
-| B-max, subactl, the lead given the chamber | 56% (54–57) | 0 | 0 | 16–19 | 1.5 / 2 |
-| C-max, the same with suggested envelopes | 67% (67–69) | 0 | 0 | 21–43 | 2.0 / 4 |
+| A4, a nested cgroup per worker, a cap of three | 69% (69–69) | 0 | 0 | 0–3 | 1.7 / 3 |
+| B-max, with `--shrunk-refuses top` (experimental) | 60% (59–63) | 0 | 0 | 20–21 | 1.5 / 2 |
+| C-max, with `--shrunk-refuses top` (experimental) | 67% (65–69) | 0 | 0 | 22–43 | 1.8 / 4 |
+| B-max, reserve 8% | 69% (69–69) | 0 | 0 | 36–39 | 1.7 / 3 |
+| C-max, reserve 8% | 68% (67–69) | 0 | 0 | 37–41 | 1.7 / 5 |
 
-**A4 beats B-max on radix.yaml, by 12 points; it does not beat C-max**,
-whose range is the same as A4's. **On radix-h4.yaml A4 beats B-max**:
-68% (67–69) against 36% (30–39). A4 filled the chamber 1 to 9 times a run
-there, B-max never, with at most one safety-net kill a run, each after a
-warning.
+**Here they tie** once subactl's reserve is 8%. At the 15% the bench used
+until now, A4 is 9 points ahead of B-max and level with C-max: the 1.8GiB
+reserve leaves 10.2GiB, and three 3.5GiB workers need 10.5GiB. The
+subtasks-lost column does not compare A4 with subactl's groups: the A
+groups have no termination codes, and count only what the harness killed.
 
-A2, a cap alone, already gets 90% of A's → B's gain in completion (from
-4% to 37%, against B's 41%), and 52% of the gain to C-max. What it does
-not get is the rest: it fills the chamber every run and leaves up to 46
-processes behind. So subactl's claim on this task is no cap hits, nothing
-left behind and an end code for every lease, not more completion than a
-cgroup per worker: with suggested envelopes it matches one, with fixed
-envelopes it does less, and under heavy interference it trades work for
-never letting the machine run out.
+So on this task subactl does at least as much work as a cgroup per worker
+with a cap, and under outside pressure more, without ever filling the
+machine or killing the user's process to make room. What else it adds is
+that nothing is left behind however a process was started, every lease's
+end has a code and a reason, and the planner is told before anything is
+ended.
 
-**Taking the gap apart** (radix.yaml unless noted):
+**Taking the gap apart** (radix.yaml; the rows come from different rounds
+and commits, each named):
 
 | comparison | what it isolates | packages done |
 | --- | --- | --- |
-| B against B-max | the scenario's 9GiB lead envelope, and children refused while the capacity is shrunk | 41% → 56% |
-| A4b against B-max, both at most two workers | admission by memory against a static cap on the same slots | 47% against 56% |
-| A4 against B-max | the third worker: subactl's 1.8GiB reserve leaves 10.2GiB, and three 3.5GiB workers need 10.5GiB; and the headroom rule below | 68% against 56% |
-| B-victim against B-max | ending only the kernel's victim at a limit (`--on-limit victim`) | 57% (54–59) against 56%, with as much work lost (16–22 subtasks against 16–19): no change |
+| A (round 3) against A2 (round 7, provisional runs) | a cap of four with process-group kills, and nothing else | 4% → 37% (31–41); A2 still fills the chamber 116,587–212,865 times a run and leaves 0–46 processes |
+| B (round 4) against B-max (round 7) | the scenario's 9GiB lead envelope, and children refused while the capacity is shrunk | 41% → 56% |
+| A4b against B-max (round 7), both at most two workers | admission by memory against a static cap on the same slots | 47% against 56% |
+| A4 against B-max (round 8) | the third worker, which the 15% reserve leaves no room for | 69% against 60% at 15%, 69% against 69% at 8% |
+| B-victim against B-max (round 7) | ending only the kernel's victim at a limit (`--on-limit victim`): tried, no effect, removed | 57% (54–59) against 56%, with as much work lost (16–22 subtasks against 16–19) |
 
-Two findings came out of these runs and are now experimental daemon
-flags:
+Two findings came out of these runs:
 
 - **A shrunk capacity stopped whole trees.** While allocation exceeds
-  the effective capacity, subactld refused every new lease, children
+  the effective capacity, subactld refuses every new lease, children
   inside an envelope already given included. Every round-4 B run stopped
-  starting workers for as long as the interference lasted, and B-max's
-  first run, whose lead held the whole capacity, started none at all.
+  starting workers for as long as the interference lasted, and a lead
+  that holds the whole capacity starts none at all.
   `subactld --shrunk-refuses top` refuses only top-level requests then,
   and admits a child only as far as measured free memory above the
   reserve line covers its envelope. A first version without that check
   let the safety net end 47 to 50 leases in a radix-h4 run, and with the
   check B-max completed 56% where it had completed 66%. Both are on
-  bench-data, marked void.
-- **Ending only the victim at a limit changed nothing here.** subactld
-  ends the lease whose limit was hit with its subtree (413, 502);
-  `subactld --on-limit victim` ends only the kernel's victim. B-victim
-  completed as much as B-max and lost as much work: most limits hit are a
-  worker's own, and then the victim is the worker either way. The
-  subtasks-lost column does not compare A4 with B-max or C-max: the A
-  groups have no termination codes, and count only what the harness
-  killed.
+  bench-data, marked void. It stays experimental: see the held-out check
+  below.
+- **Ending only the victim at a limit changed nothing: tried, removed.**
+  subactld ends the lease whose limit was hit with its subtree (413, 502);
+  an experimental `subactld --on-limit victim` ended only the kernel's
+  victim. B-victim completed as much as B-max and lost as much work: most
+  limits hit are a worker's own, and then the victim is the worker either
+  way. The flag was removed in round 8; the runs stay on bench-data
+  (`round-7/B-victim`).
+
+### Which --shrunk-refuses is the default
+
+`--shrunk-refuses top` was tuned on radix and radix-h4. Before it could
+become the default it was run on two scenarios not used to tune it, B-max
+five times each under `top` and under `all`
+([radix-h50](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h50):
+50% of the chamber at 7m;
+[radix-h75-fast](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h75-fast):
+75% at 3m30s, while the first workers run). The rule, fixed before the
+runs: `top` becomes the default if, on both, it has no more safety-net
+kills per run than `all` plus one, and no chamber cap hits.
+
+| scenario | `--shrunk-refuses` | packages done | safety-net kills per run | chamber cap hits |
+| --- | --- | --- | --- | --- |
+| radix-h50 | `all` | 0% in every run | 0 | 0 |
+| radix-h50 | `top` | 55% (54–57) | 0 in every run | 0 |
+| radix-h75-fast | `all` | 0% in every run | 0 | 0 |
+| radix-h75-fast | `top` | 45% (43–48) | 2, 2, 0, 2, 2 | 0 |
+
+**`all` stays the default.** On radix-h75-fast `top` ended two leases in
+four runs of five, against `all`'s none, one more than the rule allows.
+`all`'s none is no merit: under `all` no worker started in any run, on
+either scenario. About a second into each run the capacity read as shrunk
+(`allocated_exceeds_capacity`: the lead holds the whole effective
+capacity, so any external use puts the allocation above it), and every
+child was refused for the whole run. So `all` is safe for a lead given
+less than the capacity, as in groups B and C, and useless for one given
+all of it; `top` is what makes B-max and C-max work at all, and its rows
+above are labelled as experimental.
+
+### What the reserve costs
+
+The reserve line is the memory subactld keeps free for the system: it
+admits leases only up to the total less the reserve, and its safety net
+acts below it. B-max and C-max at 15%, 8% and 4% of the chamber, five
+runs each (`--reserve`; 15% is what the bench used until round 8):
+
+| scenario | group | reserve | packages done | workers at once, mean / most | safety-net kills per run | chamber cap hits |
+| --- | --- | --- | --- | --- | --- | --- |
+| radix | B-max | 15% (1.8GiB) | 60% (59–63) | 1.5 / 2 | 0 | 0 |
+| radix | B-max | 8% (0.96GiB) | 69% (69–69) | 1.7 / 3 | 0 | 0 |
+| radix | B-max | 4% (0.48GiB) | 69% (69–69) | 1.7 / 3 | 0 | 0 |
+| radix | C-max | 15% | 67% (65–69) | 1.8 / 4 | 0 | 0 |
+| radix | C-max | 8% | 68% (67–69) | 1.7 / 5 | 0 | 0 |
+| radix | C-max | 4% | 67% (67–69) | 1.9 / 5 | 0 | 0 |
+| radix-h4-protected | B-max | 15% | 39% (35–41) | 1.2 / 2 | 0–1 | 0 |
+| radix-h4-protected | B-max | 8% | 61% (59–65) | 1.9 / 3 | 1 | 0 |
+| radix-h4-protected | B-max | 4% | 61% (59–63) | 2.1 / 3 | 0–1 | 0 |
+| radix-h4-protected | C-max | 15% | 54% (48–63) | 1.7 / 4 | 1–2 | 0 |
+| radix-h4-protected | C-max | 8% | 63% (57–67) | 2.2 / 4 | 1–2 | 0 |
+| radix-h4-protected | C-max | 4% | 64% (57–67) | 2.2 / 4 | 1–2 | 0 |
+
+The curve is flat below 8%. From 15% to 8% B-max gains 9 points on radix
+and 22 under interference, C-max 1 and 9; from 8% to 4% neither gains
+anything outside its range. No setting hit the chamber's cap, and none
+needed the safety net more than twice in a run.
+
+**Recommended default: the larger of 8% of total memory and 1GiB, capped
+at half of it.** On the 12GiB chamber that is 0.96GiB, the setting that
+closed the gap to A4 on radix and doubled A4's completion under
+interference, with twice the margin of 4%, which bought nothing more.
+subactld's default today is the larger of 15% and 8GiB, capped at half,
+which on a 12GiB machine is 6GiB; it is not changed by this round. These
+are one task on one 12GiB chamber: the 1GiB floor and the cap are not
+measured here.
 
 ### Round 4: the comparison (five runs per group)
 
@@ -336,8 +438,8 @@ Which comparison is which:
 - **A4b against B** is the same budget, 9GiB, two workers' worth: it
   isolates admission by memory against a static cap.
 - **B-max against B** is the cost of the scenario's 9GiB lead envelope.
-- **B-victim against B-max** is what ending only the kernel's victim at a
-  limit changes.
+- **B-victim against B-max** (round 7) was what ending only the kernel's
+  victim at a limit changes: nothing; the flag is removed.
 
 A3 and A4 lose work differently from B when a worker reaches its limit.
 In A3 and A4 the kernel ends one `_self` leaf, the one holding the process
@@ -348,4 +450,7 @@ is therefore not directly comparable between them.
 
 The other scenarios are `radix-real.yaml` (a real model as lead and
 workers, eight packages), `radix-h4.yaml` (round 5's interference),
+`radix-h4-protected.yaml` (the same with the external process at
+oom_score_adj −1000), `radix-h50.yaml` and `radix-h75-fast.yaml` (held
+out, for `--shrunk-refuses`),
 `radix-llm-planner-informed.yaml` and `radix-smoke.yaml`.

@@ -77,35 +77,86 @@ agent 要把广泛使用的 React 组件库 [radix-ui/primitives](https://github
 
 ### subactl 比 cgroup 加上限多带来什么
 
-第七轮（每组五次，[运行数据和报告](https://github.com/zydo/subactl/tree/68577d2cac7cacefa2e621cc1e11cab00de0a132/round-7)）把 subactl 和不用它的 harness 能做到的做法放在一起比较。A、A2、C 组是作为参照保留的早期运行，B 是第四轮的；其余各组都在同一台机器上、同一天里运行，所用的提交见这一轮的 [README](../examples/mini-agent/bench/results/round-7/README.md)。
+第八轮把 subactl 和不用它的 harness 能做到的最好做法放在一起比较：A4，每个 worker 一个嵌套 cgroup，用 B 的配额，最多三个。每组五次；下面两张表里的各组都在同一台机器上、2026-11-28 和 29 日、从同一个提交（`551338b`）运行；运行数据和报告：[radix](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8)、[radix-h4-protected](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h4-protected)（以及这一轮的 [README](../examples/mini-agent/bench/results/round-8/README.md)）。subactl 的各组用 `--shrunk-refuses top` 运行，它仍是实验性的：默认的 `all` 下，拿到全部容量的 lead 一个 worker 也启动不了（[见下](#默认用哪种---shrunk-refuses)）。
 
-**同一台机器上**（radix.yaml）：用户在一台 12GiB 的机器上实际面对的选择。
+**有干扰，用户的进程受保护**（radix-h4-protected.yaml）：一个不是 agent 的进程从 5m30s 起占用舱的 75%（9GiB），持续四分钟，oom_score_adj 为 −1000，就像用户的 IDE 或浏览器那样，内核无法杀掉它。各组的 agent 都是 200，和 subactl 的 shim 设置的一样。
+
+| 组 | 完成的包 | 撞舱上限 | 用户的进程被杀 | 被舱上限杀掉的 agent 进程 | 兜底终止 | 同时运行的 worker，平均 / 最多 |
+| --- | --- | --- | --- | --- | --- | --- |
+| A4，每个 worker 一个嵌套 cgroup，最多三个 | 27%（22–30） | 每次 820–1,189 次 | 从未 | 每次 36–39 个 | – | 1.2 / 3 |
+| B-max，subactl，固定配额，用 `--shrunk-refuses top`（实验性） | 39%（35–41） | 0 | 从未 | 0 | 0–1 | 1.2 / 2 |
+| C-max，subactl，建议配额，用 `--shrunk-refuses top`（实验性） | 54%（48–63） | 0 | 从未 | 0 | 1–2 | 1.7 / 4 |
+| B-max，预留线 8% | 61%（59–65） | 0 | 从未 | 0 | 1 | 1.9 / 3 |
+| C-max，预留线 8% | 63%（57–67） | 0 | 从未 | 0 | 1–2 | 2.2 / 4 |
+
+**这里 subactl 胜出。** C-max 的完成量是 A4 的两倍；预留线为 8% 时，两个 subactl 组都完成 61–63%，是 A4 的 27% 的两倍多。A4 每次撑满舱 820 到 1,189 次，内核每次杀掉 36 到 39 个 agent 进程；subactl 从不撑满舱，兜底终止每次最多结束两个 lease，每次都先发了警告。
+
+**有干扰，用户的进程不受保护**（radix-h4.yaml，第七轮，[运行数据](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-7-h4)）：A4 完成 68%（67–69），B-max 是 36%（30–39），**原因是舱的 OOM killer 杀掉了用户的进程**：A4 的每次运行里都是这样，在 359 到 364 秒，比它该结束的时间早了约四分钟。它的 oom_score_adj 是默认的 0，和当时的 agent 一样，又是舱里最大的进程。A4 保住了自己的工作，代价是丢掉了用户的。B-max 从未撑满舱，这个进程一直占着它的 9GiB 到结束。第七轮没有记录这个进程的退出；这是从一秒一次的序列里它的内存推断出来的（[round-7-h4](../examples/mini-agent/bench/results/round-7-h4/README.md#what-became-of-the-external-process-in-a4)）。第八轮记录了它，并且没有一次运行杀掉它。
+
+**没有干扰**（radix.yaml；外部进程在 7m 占用 30%，没有一次运行杀掉它）：
 
 | 组 | 完成的包 | 撞舱上限 | 残留进程 | 丢失的子任务 | 同时运行的 worker，平均 / 最多 |
 | --- | --- | --- | --- | --- | --- |
-| A，不做隔离 | 4% | 每次 | 最多 116 个 | 1–31 | – |
-| A2，最多四个，结束时杀进程组 | 37%（31–41） | 每次 116,587–212,865 次 | 0–46 | 3–4 | – |
-| A4，每个 worker 一个嵌套 cgroup，最多三个 | 68%（67–69） | 0 | 0 | 1–3 | 1.8 / 3 |
-| B-max，subactl，lead 拿到整个舱 | 56%（54–57） | 0 | 0 | 16–19 | 1.5 / 2 |
-| C-max，同上，用建议配额 | 67%（67–69） | 0 | 0 | 21–43 | 2.0 / 4 |
+| A4，每个 worker 一个嵌套 cgroup，最多三个 | 69%（69–69） | 0 | 0 | 0–3 | 1.7 / 3 |
+| B-max，用 `--shrunk-refuses top`（实验性） | 60%（59–63） | 0 | 0 | 20–21 | 1.5 / 2 |
+| C-max，用 `--shrunk-refuses top`（实验性） | 67%（65–69） | 0 | 0 | 22–43 | 1.8 / 4 |
+| B-max，预留线 8% | 69%（69–69） | 0 | 0 | 36–39 | 1.7 / 3 |
+| C-max，预留线 8% | 68%（67–69） | 0 | 0 | 37–41 | 1.7 / 5 |
 
-**在 radix.yaml 上，A4 胜过 B-max 12 个百分点；它没有胜过 C-max**，两者的范围相同。**在 radix-h4.yaml 上，A4 胜过 B-max**：68%（67–69）对 36%（30–39）。A4 在那里每次撑满舱 1 到 9 次，B-max 一次也没有，兜底终止每次最多一次，而且每次都先发了警告。
+**这里两者打平**，只要 subactl 的预留线是 8%。在基准测试此前一直用的 15% 下，A4 比 B-max 高 9 个百分点，与 C-max 持平：1.8GiB 的预留线留下 10.2GiB，而三个 3.5GiB 的 worker 需要 10.5GiB。"丢失的子任务"这一列不能拿来比较 A4 和 subactl 的各组：A 组没有终止码，只统计被 harness 杀掉的部分。
 
-单靠上限的 A2，在完成率上已经拿到了从 A 到 B 这段提升的 90%（从 4% 到 37%，B 是 41%），以及到 C-max 这段提升的 52%。它拿不到的是其余部分：它每次都撑满舱，最多留下 46 个进程。所以，在这个任务上 subactl 能兑现的是：不撞舱上限、不留下任何东西、每个 lease 的结束都有终止码，而不是比每个 worker 一个 cgroup 完成得更多。用建议配额时，它和后者一样多；用固定配额时更少；在很大的外部干扰下，它用少做工作换来机器绝不耗尽内存。
+所以，在这个任务上，subactl 完成的工作至少和每个 worker 一个 cgroup 加上限一样多，有外部压力时更多，而且从不撑满机器，也从不靠杀掉用户的进程来腾地方。它另外带来的是：不管进程是怎么启动的，都不会留下任何东西；每个 lease 的结束都有终止码和原因；结束任何东西之前都会先告诉 planner。
 
-**把差距拆开**（除注明外都是 radix.yaml）：
+**把差距拆开**（radix.yaml；各行来自不同的轮次和提交，逐一注明）：
 
 | 比较 | 它单独测的是什么 | 完成的包 |
 | --- | --- | --- |
-| B 对 B-max | 场景里 9GiB 的 lead 配额，以及容量缩水期间子 lease 被拒 | 41% → 56% |
-| A4b 对 B-max，两者都最多两个 worker | 按内存准入对比同样名额下的静态上限 | 47% 对 56% |
-| A4 对 B-max | 第三个 worker：subactl 的 1.8GiB 预留线留下 10.2GiB，而三个 3.5GiB 的 worker 需要 10.5GiB；以及下面说的余量规则 | 68% 对 56% |
-| B-victim 对 B-max | 撞限时只结束内核选中的受害者（`--on-limit victim`） | 57%（54–59）对 56%，丢失的工作一样多（16–22 个子任务对 16–19 个）：没有变化 |
+| A（第三轮）对 A2（第七轮，临时运行） | 最多四个、结束时杀进程组，别的什么都没有 | 4% → 37%（31–41）；A2 每次仍撑满舱 116,587–212,865 次，留下 0–46 个进程 |
+| B（第四轮）对 B-max（第七轮） | 场景里 9GiB 的 lead 配额，以及容量缩水期间子 lease 被拒 | 41% → 56% |
+| A4b 对 B-max（第七轮），两者都最多两个 worker | 按内存准入对比同样名额下的静态上限 | 47% 对 56% |
+| A4 对 B-max（第八轮） | 第三个 worker，15% 的预留线给它留不出地方 | 15% 时 69% 对 60%，8% 时 69% 对 69% |
+| B-victim 对 B-max（第七轮） | 撞限时只结束内核选中的受害者（`--on-limit victim`）：试过，没有效果，已移除 | 57%（54–59）对 56%，丢失的工作一样多（16–22 个子任务对 16–19 个） |
 
-这些运行里有两项发现，现在都成了实验性的 daemon 开关：
+这些运行里有两项发现：
 
-- **容量缩水会让整棵树停下。** 已分配超过有效容量时，subactld 拒绝所有新 lease，连在已批准的配额之内的子 lease 也拒绝。第四轮 B 的每次运行，在干扰持续期间都停止启动 worker；B-max 的第一次运行，lead 拿着全部容量，一个 worker 也没能启动。`subactld --shrunk-refuses top` 在这时只拒绝顶层请求，并且只有在实测的、高于预留线的空闲内存放得下子 lease 的配额时才准入它。没有这项检查的第一版，在一次 radix-h4 运行里让兜底终止结束了 47 到 50 个 lease；加上检查后，B-max 的完成率从 66% 降到 56%。两者都在 bench-data 上，标为作废。
-- **撞限时只结束受害者，在这里没有带来任何变化。** subactld 会把撞限的那个 lease 连同子树一起结束（413、502）；`subactld --on-limit victim` 只结束内核选中的受害者。B-victim 完成的和 B-max 一样多，丢的工作也一样多：撞到的上限大多是 worker 自己的，这时无论哪种设置，受害者都是这个 worker。"丢失的子任务"这一列不能拿来比较 A4 和 B-max、C-max：A 组没有终止码，只统计被 harness 杀掉的部分。
+- **容量缩水会让整棵树停下。** 已分配超过有效容量时，subactld 拒绝所有新 lease，连在已批准的配额之内的子 lease 也拒绝。第四轮 B 的每次运行，在干扰持续期间都停止启动 worker；拿着全部容量的 lead 一个 worker 也启动不了。`subactld --shrunk-refuses top` 在这时只拒绝顶层请求，并且只有在实测的、高于预留线的空闲内存放得下子 lease 的配额时才准入它。没有这项检查的第一版，在一次 radix-h4 运行里让兜底终止结束了 47 到 50 个 lease；加上检查后，B-max 的完成率从 66% 降到 56%。两者都在 bench-data 上，标为作废。它仍是实验性的：见下面的保留场景检验。
+- **撞限时只结束受害者，没有带来任何变化：试过，已移除。** subactld 会把撞限的那个 lease 连同子树一起结束（413、502）；实验性的 `subactld --on-limit victim` 只结束内核选中的受害者。B-victim 完成的和 B-max 一样多，丢的工作也一样多：撞到的上限大多是 worker 自己的，这时无论哪种设置，受害者都是这个 worker。这个开关在第八轮移除了；运行数据留在 bench-data 上（`round-7/B-victim`）。
+
+### 默认用哪种 --shrunk-refuses
+
+`--shrunk-refuses top` 是在 radix 和 radix-h4 上调出来的。它要成为默认值之前，先在两个没用来调它的场景上跑了一遍，B-max 在 `top` 和 `all` 下各五次（[radix-h50](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h50)：7m 时占舱的 50%；[radix-h75-fast](https://github.com/zydo/subactl/tree/f8ed0566de50591c1b1d6d18dc851ef2a018b79e/round-8-h75-fast)：3m30s 时占 75%，正是第一批 worker 在运行的时候）。规则在运行之前就定好了：如果在两个场景上，`top` 每次的兜底终止都不比 `all` 多出一次以上，而且没有撞舱上限，`top` 就成为默认值。
+
+| 场景 | `--shrunk-refuses` | 完成的包 | 每次的兜底终止 | 撞舱上限 |
+| --- | --- | --- | --- | --- |
+| radix-h50 | `all` | 每次 0% | 0 | 0 |
+| radix-h50 | `top` | 55%（54–57） | 每次 0 | 0 |
+| radix-h75-fast | `all` | 每次 0% | 0 | 0 |
+| radix-h75-fast | `top` | 45%（43–48） | 2、2、0、2、2 | 0 |
+
+**默认仍是 `all`。** 在 radix-h75-fast 上，`top` 五次里有四次结束了两个 lease，`all` 一个也没有，比规则允许的多一次。`all` 的零次不算优点：在 `all` 下，两个场景的每次运行都一个 worker 也没启动。每次开始后约一秒，容量就读成了缩水（`allocated_exceeds_capacity`：lead 拿着全部有效容量，任何外部占用都会让已分配超过它），此后整次运行里每个子 lease 都被拒。所以，对拿到的不到全部容量的 lead（如 B、C 组），`all` 是安全的；对拿到全部容量的 lead，它没法用。是 `top` 让 B-max 和 C-max 能跑起来，上面它们的各行都标为实验性。
+
+### 预留线的代价
+
+预留线是 subactld 为系统留出的内存：它只准入到总量减去预留线为止，兜底终止在低于它时动作。B-max 和 C-max 在舱的 15%、8%、4% 下各跑五次（`--reserve`；15% 是第八轮之前基准测试一直用的）：
+
+| 场景 | 组 | 预留线 | 完成的包 | 同时运行的 worker，平均 / 最多 | 每次的兜底终止 | 撞舱上限 |
+| --- | --- | --- | --- | --- | --- | --- |
+| radix | B-max | 15%（1.8GiB） | 60%（59–63） | 1.5 / 2 | 0 | 0 |
+| radix | B-max | 8%（0.96GiB） | 69%（69–69） | 1.7 / 3 | 0 | 0 |
+| radix | B-max | 4%（0.48GiB） | 69%（69–69） | 1.7 / 3 | 0 | 0 |
+| radix | C-max | 15% | 67%（65–69） | 1.8 / 4 | 0 | 0 |
+| radix | C-max | 8% | 68%（67–69） | 1.7 / 5 | 0 | 0 |
+| radix | C-max | 4% | 67%（67–69） | 1.9 / 5 | 0 | 0 |
+| radix-h4-protected | B-max | 15% | 39%（35–41） | 1.2 / 2 | 0–1 | 0 |
+| radix-h4-protected | B-max | 8% | 61%（59–65） | 1.9 / 3 | 1 | 0 |
+| radix-h4-protected | B-max | 4% | 61%（59–63） | 2.1 / 3 | 0–1 | 0 |
+| radix-h4-protected | C-max | 15% | 54%（48–63） | 1.7 / 4 | 1–2 | 0 |
+| radix-h4-protected | C-max | 8% | 63%（57–67） | 2.2 / 4 | 1–2 | 0 |
+| radix-h4-protected | C-max | 4% | 64%（57–67） | 2.2 / 4 | 1–2 | 0 |
+
+8% 以下曲线是平的。从 15% 到 8%，B-max 在 radix 上多 9 个百分点，有干扰时多 22 个；C-max 分别多 1 个和 9 个。从 8% 到 4%，两组都没有超出自身波动范围的提升。没有一种设置撞过舱上限，也没有一次运行需要兜底终止超过两次。
+
+**推荐的默认值：总内存的 8% 和 1GiB 中较大者，上限为总内存的一半。** 在 12GiB 的舱上就是 0.96GiB：正是这个设置在 radix 上追平了 A4，有干扰时完成量是 A4 的两倍，余量又是 4% 的两倍，而 4% 并没有多带来什么。subactld 现在的默认值是 15% 和 8GiB 中较大者、上限为一半，在 12GiB 的机器上就是 6GiB；这一轮没有改它。这些结果来自一个任务、一个 12GiB 的舱：1GiB 的下限和一半的上限都没有在这里测过。
 
 ### 第四轮：对照（每组五次）
 
@@ -209,8 +260,8 @@ BENCH_ARGS="--brain real" examples/mini-agent/bench/chamber/run.sh L \
 - **A4 对 B-max 和 C-max** 是主结论：同一台机器，也就是用户在这台机器上实际要做的选择，用静态上限，还是用 subactl 在这里允许的最好预算。subactl 自己的开销，首先是预留线，都算在它头上。
 - **A4b 对 B** 是同样的预算 9GiB，相当于两个 worker：它单独比较按内存准入和静态上限。
 - **B-max 对 B** 是场景里 9GiB lead 配额的代价。
-- **B-victim 对 B-max** 是撞限时只结束内核选中的受害者带来的变化。
+- **B-victim 对 B-max**（第七轮）测的是撞限时只结束内核选中的受害者带来的变化：没有变化；这个开关已移除。
 
 worker 用到上限时，A3、A4 丢失工作的方式与 B 不同。在 A3、A4 里，内核只结束一个 `_self` 叶子，即装着它选中的那个进程的叶子，可能是某个 fixer 的，worker 子树的其余部分继续运行。在 B 里，用到上限的那一层 lease 连同整个子树一起结束（413，它的子 lease 是 502）。因此，按重做的子任务数计的“丢失的工作”在它们之间不能直接比较。
 
-其他场景有 `radix-real.yaml`（真实模型担任 lead 和 worker，八个包）、`radix-h4.yaml`（第五轮的干扰）、`radix-llm-planner-informed.yaml` 和 `radix-smoke.yaml`。
+其他场景有 `radix-real.yaml`（真实模型担任 lead 和 worker，八个包）、`radix-h4.yaml`（第五轮的干扰）、`radix-h4-protected.yaml`（同上，外部进程的 oom_score_adj 为 −1000）、`radix-h50.yaml` 和 `radix-h75-fast.yaml`（保留场景，用于检验 `--shrunk-refuses`）、`radix-llm-planner-informed.yaml` 和 `radix-smoke.yaml`。

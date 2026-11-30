@@ -126,13 +126,17 @@ safety net quiet. That points first at the reserve and the shrink rule,
 both settings, before overselling. B-victim, which ends only the kernel's victim at a limit, did not close any of the gap (57% against 56%), so the limit semantics are not the fix either. The decision is the
 user's.
 
-Two more groups say what kind of fix the gap needs, if A4 stays ahead:
+**Before D, the reserve.** D is run only if no reserve setting closes
+the gap to A4 without hits of the chamber's cap. Round 8 sweeps the
+reserve line (15%, 8% and 4% of the chamber) for B-max and C-max; see
+[What the reserve costs](../benchmark.md#what-the-reserve-costs).
 
-- **B-max and C-max** are B and C with the lead given all that subactld
-  admits on the chamber. If they close the gap, the scenario's 9GiB lead
-  was the cause, and the fix is in how a harness sizes its lead, not in
-  subactld.
-- **B-victim** is B-max with `--on-limit victim`, which ends only the
-  kernel's victim at a limit. If it closes most of what is left of the
-  gap, the fix is the limit semantics, not overselling. Neither D variant
-  is then the next step.
+**Where round 8 lands: a reserve setting closes it, so D is not run.**
+At a reserve of 8% B-max and C-max complete 69% and 68% on radix against
+A4's 69%, and 61% and 63% on radix-h4-protected against A4's 27%, with no
+hit of the chamber's cap in any run of either; A4 hits it 820 to 1,189
+times a run there. A4's 68% on radix-h4 in round 7 came from the chamber's
+OOM killer taking the external process, which round 8 protects. By the
+table above, both B and C now beat A4 under interference and tie with it
+without: the first row, Option B. The reserve default is not changed by
+this; the recommended rule is in benchmark.md.

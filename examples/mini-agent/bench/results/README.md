@@ -19,6 +19,15 @@ This is round 4, the one the design's conclusions rest on. Beside it:
 - `real-model/`: the check with a real model as lead and workers.
 - `L-before-guard/`: the first five runs of group L, before the capacity
   guard (see below).
+- `round-7/` and `round-7-h4/`: round 7, subactl against a cgroup per
+  worker and a cap (A2, A4, A4b), and B-max and C-max, on radix and
+  radix-h4.
+- `round-8/`, `round-8-h4-protected/`, `round-8-h50/` and
+  `round-8-h75-fast/`: round 8, the same comparison from one commit with
+  the external process's fate recorded, the reserve swept from 15% to 4%,
+  and the held-out check of `--shrunk-refuses top`. These are the results
+  [docs/benchmark.md](../../../../docs/benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap)
+  leads with.
 - `round-3/`, `round-2/` (Docker Desktop) and `round-1/` (void): earlier
   rounds, kept for the record.
 
