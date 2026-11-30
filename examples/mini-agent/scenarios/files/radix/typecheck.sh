@@ -2,7 +2,7 @@
 # The baseline's type check is repository-wide: every worker runs all of it.
 set -u
 . "$TASK_DIR/env.sh"
-cd "$WT"
+cd "$WT" || exit 1
 n=1
 if [ "${G6_UNBOUNDED:-0}" = 1 ]; then
   n=$(( $(nproc) * 4 ))                     # G6: far more parallelism than cores

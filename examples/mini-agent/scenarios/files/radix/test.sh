@@ -3,7 +3,7 @@
 # and its stories render without console errors.
 set -u
 . "$TASK_DIR/env.sh"
-cd "$WT"
+cd "$WT" || exit 1
 fail=0
 tsc --noEmit > "$WORK/tsc.verify.log" 2>&1
 errs=$(grep -c "^packages/react/$PKG/.*error TS" "$WORK/tsc.verify.log")

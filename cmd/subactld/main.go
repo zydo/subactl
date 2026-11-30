@@ -78,7 +78,7 @@ func run() error {
 	socket := flag.String("socket", client.SocketFromEnv(), "Unix socket to listen on")
 	backendName := flag.String("backend", defaultBackend(), "enforcement backend: cgroup2 (Linux), darwin (macOS, monitoring only) or fake")
 	capacityFlag := flag.String("capacity", "", "cap on the effective capacity, e.g. 24G (default: total memory minus the reserve)")
-	reserveFlag := flag.String("reserve", "", "memory kept for the system, e.g. 8G (default: the larger of 15% and 8G)")
+	reserveFlag := flag.String("reserve", "", "memory kept for the system, e.g. 8G (default: the larger of 15% and 8G, at most half of total memory)")
 	shrunkRefuses := flag.String("shrunk-refuses", "all", "experimental: while allocation exceeds the effective capacity, refuse every new lease and raise (all), or only top-level ones, letting a lease start children inside the envelope it already has (top)")
 	cgroupBase := flag.String("cgroup", defaultCgroupBase(), "cgroup under which every lease lives (cgroup2 backend)")
 	socketGroup := flag.String("socket-group", "subactl", "group that may connect to the socket")
