@@ -15,5 +15,34 @@ Void, on `bench-data` under `void/`: B-max's first attempts, with two
 earlier versions of `--shrunk-refuses top`, in which the safety net ended
 50 and 47 leases in one run.
 
+## What became of the external process in A4
+
+Round 7 did not record the external process's exit (the bench waited on
+it and dropped the result). From the one-second series on `bench-data`
+(`round-7-h4/A4/run-N/series.jsonl`), the external process's working set
+is the chamber's less the agents' (`ws - agents_ws`). In every A4 run it
+fell from its peak to almost nothing within a second of the chamber's
+first cap hit, about four minutes before it was due to end (5m30s, a 30s
+ramp and a 4m hold end at 600s), and never rose again. In B-max, where
+the chamber's cap was never hit, it held its 9.0GiB until 603–604s in
+every run.
+
+| A4 run | external peak | first chamber cap hit | last second at 1GiB or more | cap hits | completion |
+| --- | --- | --- | --- | --- | --- |
+| 1 | 8.6 GiB | 362s | 362s | 1 | 69% |
+| 2 | 9.0 GiB | 364s | 363s | 7 | 67% |
+| 3 | 8.0 GiB | 360s | 359s | 1 | 69% |
+| 4 | 9.0 GiB | 364s | 363s | 9 | 69% |
+| 5 | 9.0 GiB | 364s | 364s | 4 | 67% |
+
+So in each A4 run the chamber's OOM killer took the external process,
+the largest process there, with the default oom_score_adj of 0, the same
+as the agents'. It is inferred from memory, not recorded: the
+external leaf's memory.events.local was not read then, and the kernel's
+log was not kept. On a real machine that process is the user's IDE or
+browser. A4 kept its 68% because it lost the user's process instead of
+its own work. Round 8 records the fate of the external process in every
+run, and runs radix-h4-protected, where it cannot be killed.
+
 The conclusions are in
 [docs/benchmark.md](../../../../../docs/benchmark.md#what-subactl-adds-over-a-cgroup-and-a-cap).
